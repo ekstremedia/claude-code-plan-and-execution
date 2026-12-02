@@ -10,7 +10,7 @@
       "name": "plan-and-execute",
       "source": "./",
       "description": "Plan with a big model, execute with cheap ones: /make-plan, then /execute-plan or /run-plan, plus five model-pinned agents.",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "category": "workflow"
     }
   ]
