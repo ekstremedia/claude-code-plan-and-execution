@@ -110,8 +110,9 @@ Execution — the same orchestrator, started one of two ways
       │  model: sonnet, effort medium
       ├── phase packet ──→ implementer        (sonnet, effort high)
       │                └─→ quick-implementer  (haiku, batched, refuses judgment)
-      ├── reads real diff + new untracked files, records what changed
       ├── Risk: high ────→ plan-reviewer      (opus, read-only, fresh context)
+      ├── any other phase: reads the whole diff + new untracked files itself
+      ├── records what the phase changed
       └── final integration gate over the accumulated change set
 ```
 

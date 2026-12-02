@@ -96,18 +96,23 @@ drops this skill's model and effort pin — the rest of the run continues on the
 session model at the session effort, silently. One phase at a time means one
 implementer at a time, waited for.
 
-**4. Review the actual changes, not the summary.**
+**4. Review the actual changes, not the summary.** Before a phase is checked
+off, every line of it has been read by someone other than the worker that wrote
+it. Step 6 decides who:
 
-- `git status --short` again; diff it against the preflight record to find every
-  file this phase introduced or changed.
-- `git diff HEAD -- <phase files>` for tracked changes — plain `git diff` hides
-  anything staged.
-- Read every new untracked file directly. Diffs do not contain them, and a new
-  migration, component, or test can otherwise pass review unseen.
-- Ignore your own plan-file status edits.
-- Check scope: nothing missing, nothing extra.
-- Check the test summary is plausible, and that any new test asserts the
-  behaviour the phase names rather than merely that the code runs.
+- *The phase goes to `plan-reviewer`:* the reviewer reads, and you check scope.
+  `git status --short` again, diffed against the preflight record, gives every
+  file this phase introduced or changed; `git diff --stat HEAD -- <phase files>`
+  gives their size. Nothing missing, nothing extra.
+- *It does not:* you read. `git diff HEAD -- <phase files>` in full — plain
+  `git diff` hides anything staged — and every new untracked file directly,
+  since diffs do not contain them and a new component or test can otherwise
+  pass unseen. Check that each new test asserts the behaviour the phase names
+  rather than merely that the code runs. Done when no file the phase touched is
+  unread.
+
+Either way, ignore your own plan-file status edits, and check that the test
+summary is plausible.
 
 **Then show the user what the phase changed**, before findings go back and
 before the next phase starts. A worker's edits stay inside the worker, so this
@@ -131,11 +136,17 @@ reported. For corrections inside the current phase, RESUME the same implementer
 (SendMessage with its agent id) so it keeps its context. The next phase gets a
 fresh implementer. Reviewers are always fresh — never resume one.
 
+A fix round is a change nobody has reviewed. Before you send findings back,
+stage the phase's files by name (`git add -- <phase files>`); when the
+implementer returns, `git diff` shows that round alone. Read all of it. Done
+when every finding you sent back is matched to a hunk you have read.
+
 **6. Gate high-risk phases.** After any phase marked `Risk: high` — and after
 migrations, authorization, security, public API, shared infrastructure —
 delegate the phase's changes to `plan-reviewer` (read-only, fresh context,
 foreground like every other delegation). Name the files, including new
-untracked ones. It reports every plausible finding with
+untracked ones, and what the worker did outside the tree: an issue it filed, a
+migration it ran, a check it deferred. None of that is in a diff. It reports every plausible finding with
 a severity and a confidence and filters nothing: **you are the filter.** Route
 what matters back to an implementer, and record anything you consciously decline
 in the plan file, so the decision is on the record rather than lost.
@@ -185,8 +196,12 @@ If a merge or rebase conflict interrupts a phase, resolve it with the project's
 conflict-resolution skill where it has one, then re-read the phase's diff before
 continuing — a resolution is an edit you have not reviewed yet.
 
-Do not commit unless the user asked. If they did, commit per phase, on a branch
-if you are on the default branch.
+Commit when the plan has a `Commits:` line or the user asked, the way that line
+or the user says: per phase unless told otherwise, on a branch if you are on
+the default branch. With neither, leave the tree uncommitted. Stage by name,
+the phase's files and the plan file, so the protected files from the preflight
+stay out of the commit.
 
 Stop and ask the user only when a genuine scope decision arises that the plan
-does not answer.
+does not answer. Where `plan-reviewer` ruled on it, put its ruling in the
+question.

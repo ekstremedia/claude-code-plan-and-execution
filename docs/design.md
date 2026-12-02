@@ -17,7 +17,7 @@ The original version of this setup called it five. It listed six.
 | **Orchestrator** | `skills/execute-plan`, or `skills/run-plan` forked onto `agents/plan-orchestrator.md` | sonnet | Sequencing, delegating, reviewing, filtering findings |
 | **Implementer** | `agents/implementer.md` | sonnet | Writes the code and the tests. Most tokens go here |
 | **Quick implementer** | `agents/quick-implementer.md` | haiku | Mechanical, exactly-specified work. Refuses anything else |
-| **Reviewer** | `agents/plan-reviewer.md` | opus | Read-only gate at risk points and at the end |
+| **Reviewer** | `agents/plan-reviewer.md` | opus | Read-only gate at risk points and at the end, and the tier that rules on a scope question the plan leaves open |
 
 "Most tokens go here" is measured, not assumed: on a real `/execute-plan` run
 (2.1.238), **79% of output tokens came out of the workers**, on their pinned
@@ -83,8 +83,9 @@ them is where it runs.
 | Where the orchestrator runs | The session itself | A subagent the skill forks (`context: fork`) |
 | How it gets a clean context | A fresh session, or `/clear` | The fork: it never sees the conversation |
 | What decides its model and effort | The skill's pin for one turn, then the session's settings | The subagent's own pin, for the whole run |
-| What you see while it runs | Every message, and each phase's changes as they land | Its latest message and tool calls; `ctrl+o` for its transcript |
-| Questions and steering | It can ask, and a typed message redirects it | Neither. It stops and reports, and the answer is an argument to the next run |
+| What you see while it runs | Every message, and each phase's changes as they land | Its last few lines, one of them where the run stands; `ctrl+o` for its transcript |
+| What a phone on Remote Control shows | The same messages | A count of running tasks, then the report |
+| Questions and steering | It can ask, and a typed message redirects it | Neither. The reviewer rules on a question the plan leaves open, or the run stops with the question as its report |
 | `Write` withheld from the orchestrator | No: a skill's restriction reaches the workers too | Yes, by the agent's `disallowedTools`, on a local install |
 | Cost to the planning session | None; it is another session | None while it runs; the report lands in its context |
 
@@ -96,9 +97,10 @@ redirect with a sentence is worth the ritual.
 
 The procedure has one home. `run-plan`'s text tells its orchestrator to read
 `execute-plan`'s file and follow it, without the section about being the
-session, and with the few rules that change when nobody can be asked: the
-per-phase change list goes into the plan file, a scope question ends the run as
-its report, and a second run continues from the first unchecked phase. Lint
+session, and with the few rules that change when nobody can be asked and little
+can be seen: a line on where the run stands before every delegation, the
+per-phase change list in the plan file, a scope question put to the reviewer,
+and a second run that continues from the first unchecked phase. Lint
 fails if that pointer or the heading it names goes missing, and the doctor fails
 on an install where the two skills are out of step. The measurements behind
 every row are in
@@ -135,6 +137,36 @@ the difference to find every file the phase touched. Review tracked changes with
 `git diff HEAD -- <files>`. Read every new untracked file directly. Ignore the
 orchestrator's own plan-file status edits. The reviewer gets the same list,
 including the untracked files, because it has the same blind spot.
+
+Who reads is assigned per phase, because "read the diff" on its own gets
+sampled. On a six-phase run of a real plan the orchestrator read two of six new
+files in one phase and nothing at all in two others. The reviewer covered
+those; in the two phases that had no reviewer, most of the change was read by
+nobody but its author, and the fix rounds after each review were checked off
+within seconds of the implementer's report. So every line has a named reader
+before the phase is checked off: the reviewer on a phase that goes to it, where
+the orchestrator checks scope from the file list; the orchestrator on every
+other phase, in full. A fix round is the orchestrator's either way. It stages
+the phase's files before it sends findings back, so `git diff` afterwards shows
+that round alone, and it matches every finding to a hunk it has read.
+
+## A question the plan does not answer
+
+On the same run a reviewer found a case the plan's recorded decisions did not
+cover and said to escalate. The orchestrator picked the safer option itself and
+logged it as one deviation among seven. The choice was defensible and made at
+the wrong tier: scope is the planner's call, and the orchestrator is the
+cheapest model in the run.
+
+Under `/execute-plan` it asks you. Under `/run-plan` nobody can be asked, and
+stopping a ninety-minute run for every gap is its own cost, so the question
+goes up a tier. `plan-reviewer` rules on it where the plan's goal and recorded
+decisions support one option, or failing that takes the one that fails closed
+and is cheap to undo; it hands the question to you when the choice would change
+a decision the plan records as yours, its goal, a success criterion or a
+non-goal. A ruling is written under the phase with the option not taken and
+listed in the final report ahead of the phases, so it is yours to overrule. A
+question that is yours stops the run, as before.
 
 ## The final integration gate
 
@@ -232,13 +264,15 @@ tool calls into it. A phase can run for forty minutes behind a name and a
 token count.
 
 Two things put the work back in view without giving up the isolation. The
-orchestrator, having read the phase's diff, lists what changed — each changed
+orchestrator, once the phase has its reader, lists what changed — each changed
 file with its `git diff --stat` line, each new file with its line count, each
 check and its result, its verdict — so the change set reaches the chat once
 per phase, from the tier that has just verified it rather than from the
 worker's own account. Under `/run-plan` the chat shows only the orchestrator's
-latest message, so the same list goes into the plan file under the phase and
-into the report at the end. And `scripts/subagent-statusline.py` rewrites each
+last few lines, so the list goes into the plan file under the phase, the report
+at the end carries a row per phase, and before each delegation the orchestrator
+says in one line where the run stands: the line the terminal keeps on screen
+while the worker runs. And `scripts/subagent-statusline.py` rewrites each
 worker's row from the worker's transcript every few seconds: current action,
 files changed, last check. That half is optional and off until a project adds
 the `subagentStatusLine` entry to its settings, and only the `install.sh` path

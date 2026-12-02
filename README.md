@@ -19,8 +19,8 @@ prevents it, the worker status line and `maxTurns` were measured on
 **2.1.322**; that a skill's tool restriction reaches the workers it delegates
 to, on **2.1.322** through **2.1.333**; the forked route — `/run-plan`, its
 orchestrator's pin and the restriction that stays on the orchestrator — in
-interactive sessions on **2.1.334**. Command names and model aliases drift; the
-structure is the durable part.
+interactive sessions on **2.1.334**, a six-phase plan on a real project among
+them. Command names and model aliases drift; the structure is the durable part.
 
 ---
 
@@ -93,6 +93,11 @@ composing with it, and refuses to run inside it.
 Then execute the plan, one of two ways. Both need
 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` in `.claude/settings.json` `env`.
 
+Neither route commits unless you asked. Ask while planning and `/make-plan`
+writes a `Commits:` line into the plan, which both routes follow; or say it
+when you start the run (`/run-plan plans/RefreshTokens.md commit per phase`),
+which wins where the two differ.
+
 ### From the planning session: `/run-plan`
 
 ```
@@ -105,19 +110,40 @@ Sonnet at `medium`. That pin belongs to the subagent: it holds for the whole
 run, whatever the session is set to, and the planning session's model makes no
 request while the run is going.
 
-While it runs you see the orchestrator's latest message and tool calls under
-the command (`ctrl+o` opens its full transcript), the running worker's row
-under the prompt, and a worker's permission prompt, labelled with the agent
-that asks. When it ends you get one report: each phase's changes, the final gate's
-results, the findings it declined.
+While it runs you see the orchestrator's last few lines under the command.
+Before every delegation it says where the run stands, and that line stays up
+for as long as the worker it announces is working:
+
+```text
+Phase 3 of 6 · implementer back, 17 files, 242 tests pass · to plan-reviewer (high risk).
+```
+
+The worker's row under the prompt opens with the same position
+(`Review 3/6: …`), `ctrl+o` opens the orchestrator's full transcript, and a
+worker's permission prompt comes through labelled with the agent that asks.
+When the run ends you get one report: what the reviewer decided in your place,
+a row per phase, the final gate's results, the findings it declined.
+
+A phone connected through Remote Control shows none of those lines: a count of
+running tasks, then the report
+([Gotchas](https://ekstremedia.github.io/claude-code-plan-and-execution/gotchas#a-forked-skill-is-a-subagent-and-its-rules-are-a-subagents)).
+Nothing the orchestrator sends reaches it either: a push notification
+requested from a forked skill did not arrive on the phone, where the same
+request from the session did. When the run ends or stops the orchestrator
+sends one notification, which reaches the desktop unless you are at the
+terminal. To read a run from a phone as it goes, use `/execute-plan`: it runs
+in the session, and the session's messages are what the phone shows.
 
 What you give up is steering. The orchestrator cannot ask you a question, and a
-message you type is held until it has finished. On a scope decision the plan
-does not answer it stops, writes the question into the plan file and reports
-it; `/run-plan plans/RefreshTokens.md <your answer>` goes on from the first
-unchecked phase. Each phase's changes are written into the plan file as the
-phase is checked off, so `Esc` mid-run loses nothing that was finished: the
-command comes back in the prompt, and running it again continues.
+message you type is held until it has finished. A scope question the plan does
+not answer goes to the Opus reviewer instead of being settled by the
+orchestrator. The reviewer either rules on it, in which case the run goes on
+and the ruling is in the plan file and in the report for you to overrule, or
+says it is yours. Then the run stops with the question in the plan file and as
+its report, and `/run-plan plans/RefreshTokens.md <your answer>` goes on from
+the first unchecked phase. Each phase's changes are written into the plan file
+as the phase is checked off, so `Esc` mid-run loses nothing that was finished:
+the command comes back in the prompt, and running it again continues.
 
 Afterwards you are still in the planning session, on the planner's model, with
 the planning conversation and the report in context. `/clear` before doing
@@ -140,11 +166,12 @@ never comes. `CLAUDE_CODE_EFFORT_LEVEL` must be unset: it overrides `/effort`,
 `--effort`, settings and frontmatter alike. See
 [Four things that break it](#four-things-that-break-it).
 
-Sonnet orchestrates: builds a phase packet, delegates to `implementer`, reads the
-real diff plus any new untracked files, shows you what the phase changed, sends
-findings back rather than fixing them itself, gates `Risk: high` phases through
-the Opus reviewer, and runs a final integration check over the accumulated
-change set. If execution recorded
+Sonnet orchestrates: builds a phase packet, delegates to `implementer`, and
+has every line of the phase read by someone other than the worker that wrote
+it: the Opus reviewer on a `Risk: high` phase, the orchestrator itself on the
+rest, new untracked files included. It shows you what the phase changed, sends
+findings back rather than fixing them itself, reads each fix round, and runs a
+final integration check over the accumulated change set. If execution recorded
 deviations, it closes with a short retro suggesting which of them belong in
 `CLAUDE.md` or a `bin/` wrapper — suggestions only; the user decides.
 
@@ -160,11 +187,11 @@ running subagent under the prompt and nothing of what it reads, edits or runs,
 and no setting streams that into the chat. Two things here close most of the
 gap.
 
-**In the chat, per phase.** After reading a phase's diff the orchestrator lists
+**In the chat, per phase.** Before anything else happens the orchestrator lists
 what the phase changed — every changed file with its `git diff --stat` line,
-every new file with its line count, each check the worker ran, and its verdict
-— before anything else happens. Under `/run-plan` the same list goes into the
-plan file under the phase, and into the report at the end.
+every new file with its line count, each check the worker ran, and its
+verdict. Under `/run-plan` that list goes into the plan file under the phase,
+and the report at the end carries one row per phase.
 
 **Under the prompt, live.** `scripts/subagent-statusline.py` rewrites each
 worker's row from the worker's own transcript, every few seconds:
@@ -224,7 +251,7 @@ voluminous, the run is long, or the phases are independent.
 | `agents/planning-researcher.md` | Read-only breadth search during planning. | `sonnet` |
 | `agents/implementer.md` | Writes the code and the tests, one phase at a time. | `sonnet` |
 | `agents/quick-implementer.md` | Mechanical, exactly-specified work. Refuses judgment. | `haiku` |
-| `agents/plan-reviewer.md` | Read-only risk gate over the real changes. | `opus` |
+| `agents/plan-reviewer.md` | Read-only risk gate over the real changes. Rules on a scope question the plan leaves open. | `opus` |
 | `templates/PLAN-TEMPLATE.md` | The plan-file contract. |  |
 | `templates/CLAUDE.md.snippet.md` | Two lines to paste into the project. |  |
 | `templates/settings.snippet.json` | The foreground switch, the worker status line, `plansDirectory`, permissions. |  |
@@ -337,6 +364,27 @@ Opus session:
 The main thread's zeros are the point: the Opus session spent nothing on the
 run. The script warns when `/run-plan` ran as anything but `plan-orchestrator`,
 which is what a plugin install or a missing agent file produces.
+
+A six-phase plan on a real project, same version, 95 minutes from the command
+to the report:
+
+```text
+    /run-plan as plan-orchestrator  model=claude-sonnet-5-5  effort=medium
+  delegations from /run-plan: implementer x7, plan-reviewer x4
+  worker request shape (meta.json): foreground x12
+    main thread                        out       0   in       0   cache-read       0   cache-new       0
+    plan-orchestrator ← /run-plan x1   out   29.7k   in      94   cache-read    3.0M   cache-new  961.2k   [claude-sonnet-5-5]
+    implementer x7                     out  325.2k   in     872   cache-read     77M   cache-new    1.6M   [claude-sonnet-5-5]
+    plan-reviewer x4                   out   78.3k   in     184   cache-read    7.7M   cache-new  438.9k   [claude-opus-5-5]
+    worker share of output tokens: 93%
+```
+
+The orchestrator's context was 72k tokens once it had read the skill and the
+plan and about 170k at the end: roughly 20k for a phase that went to review, 9k
+for one that did not. Its `cache-new` is several times that final size. A
+worker that runs longer than the prompt cache lives sends the orchestrator's
+whole context through at the cache-write rate when it returns, so what the
+orchestrator holds is paid for again after every long delegation.
 
 79% of what the run wrote came out of the workers, on their pinned models. The
 bracketed model is read from the worker's own transcript, and there it does

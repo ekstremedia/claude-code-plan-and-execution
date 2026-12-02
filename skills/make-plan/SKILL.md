@@ -119,6 +119,10 @@ Metadata: base commit, branch, date, goal, user-visible success criteria,
 non-goals, existing behaviour and how to reproduce it, architectural
 constraints, global verification commands.
 
+Add a `Commits:` line to the metadata only when the user asked for commits
+while planning, in their terms: per phase or at the end, and whether to push.
+The executor commits on that line and leaves the tree uncommitted without it.
+
 Every phase: status checkbox, `Risk: low | medium | high`, suggested worker,
 objective, verified evidence, expected files and symbols, required behaviour,
 explicit non-goals, tests to add or run, "done when", and dependencies on

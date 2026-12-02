@@ -25,13 +25,13 @@ documentation about it.
 
 - [make-plan skill](https://raw.githubusercontent.com/ekstremedia/claude-code-plan-and-execution/main/skills/make-plan/SKILL.md): The planner. Research budget, plan-file contract, handoff.
 - [execute-plan skill](https://raw.githubusercontent.com/ekstremedia/claude-code-plan-and-execution/main/skills/execute-plan/SKILL.md): The orchestrator loop. Delegation, review, gates, integration.
-- [run-plan skill](https://raw.githubusercontent.com/ekstremedia/claude-code-plan-and-execution/main/skills/run-plan/SKILL.md): The same orchestrator as a forked subagent, started from the planning session. Points at execute-plan for the procedure and carries the rules that change when nobody can be asked.
+- [run-plan skill](https://raw.githubusercontent.com/ekstremedia/claude-code-plan-and-execution/main/skills/run-plan/SKILL.md): The same orchestrator as a forked subagent, started from the planning session. Points at execute-plan for the procedure and carries the rules that change when nobody can be asked: progress lines, the reviewer's ruling on an open scope question, the final report.
 - [plan-orchestrator agent](https://raw.githubusercontent.com/ekstremedia/claude-code-plan-and-execution/main/agents/plan-orchestrator.md): The agent run-plan forks onto. Withholds Write from the orchestrator alone.
 - [planning-researcher agent](https://raw.githubusercontent.com/ekstremedia/claude-code-plan-and-execution/main/agents/planning-researcher.md): Read-only breadth search during planning.
 - [implementer agent](https://raw.githubusercontent.com/ekstremedia/claude-code-plan-and-execution/main/agents/implementer.md): Writes the code and the tests, one phase at a time.
 - [quick-implementer agent](https://raw.githubusercontent.com/ekstremedia/claude-code-plan-and-execution/main/agents/quick-implementer.md): Mechanical, exactly-specified work. Refuses judgment.
-- [plan-reviewer agent](https://raw.githubusercontent.com/ekstremedia/claude-code-plan-and-execution/main/agents/plan-reviewer.md): Read-only risk gate over the real changes.
-- [Plan template](https://raw.githubusercontent.com/ekstremedia/claude-code-plan-and-execution/main/templates/PLAN-TEMPLATE.md): The plan-file contract every plan fills in.
+- [plan-reviewer agent](https://raw.githubusercontent.com/ekstremedia/claude-code-plan-and-execution/main/agents/plan-reviewer.md): Read-only risk gate over the real changes. Rules on a scope question the plan leaves open.
+- [Plan template](https://raw.githubusercontent.com/ekstremedia/claude-code-plan-and-execution/main/templates/PLAN-TEMPLATE.md): The plan-file contract every plan fills in, with the optional `Commits:` line.
 
 ## Optional
 

@@ -29,17 +29,46 @@ orchestrator is the session itself. The rest of this file replaces it.
 
 ## Running as a subagent
 
-**The user reads one message from you: the last.** They cannot answer a question
-while you run. Three parts of the procedure change with that:
+**While you run, the user sees your latest lines and nothing older. The one
+message they read in full is your last.** They cannot answer a question while
+you run. Five parts of the procedure change with that:
 
+- *Progress.* Open every message that delegates, an `Agent` call or a
+  `SendMessage` to a worker, with one line on where the run stands: the phase
+  and how many there are, what just happened, who works next. That line stays
+  on the user's screen for as long as the worker runs, so it is all they know
+  of the run. Say the same kind of line when you check a phase off, and
+  before a wait of your own, such as a CI run you poll.
+
+  > Phase 1 of 6 · preflight clean, base matches · to implementer.
+  > Phase 3 of 6 · admin routes · to implementer. Done: phases 1 and 2.
+  > Phase 3 of 6 · implementer back, 17 files, 242 tests pass · to plan-reviewer (high risk).
+  > Phase 3 of 6 · review: 9 findings, 6 sent back · implementer fixing.
+  > Phase 3 of 6 · accepted, checked off, committed.
+
+  Open each delegation's `description` with the same position: `Phase 3/6: …`,
+  `Review 3/6: …`. The task list shows the description alone.
+- *When the run ends or stops.* A run this long is one the user walks away
+  from. Load `PushNotification` through ToolSearch as you start. Where it
+  loads, send one line through it before your final report: what the user
+  would act on first, under 200 characters.
 - *Showing the user what a phase changed.* Write that block into the plan file
   under the phase as you check it off. It is the record of the run if the run
-  stops early, and the final report repeats it.
-- *Stopping to ask.* When a scope decision arises that the plan does not answer,
-  write the question under the phase in the plan file, stop there, and make the
-  question your final report.
-- *"The user asked."* That means the instruction after the plan file in this
-  run's arguments. Commits follow it and nothing else.
+  stops early, and the final report gives it one row and names the plan file.
+- *A scope question the plan does not answer.* A higher model rules on it, not
+  you. `plan-reviewer` does that in the finding that raised the question. When
+  a worker raised it, or the reviewer left it open, delegate the question to
+  `plan-reviewer` on its own: the plan file, the phase, what raised it, the
+  options, and that nobody can be asked until this run ends. The test for
+  ruling is in the reviewer's own instructions, so your brief carries the
+  question and those facts alone. It answers one of two ways. *A ruling:*
+  follow it, and write it under the phase in the plan file as
+  `Ruled by plan-reviewer:` with its reason and the option not taken. *The
+  user's:* write the question under the phase as `Question for the user:`,
+  stop there, and make the question your final report.
+- *"The user asked."* That means the plan's `Commits:` line and the
+  instruction after the plan file in this run's arguments. Where they differ,
+  the arguments win.
 
 **Every change outside the plan file goes through a worker**, a new file
 included. From a local install the harness also withholds `Write` and
@@ -64,10 +93,14 @@ else that was dirty.
 
 It carries, in this order:
 
-1. the model you ran as
+1. the model you ran as, and only the model: your effort level is not visible
+   to you
 2. the state: completed, or stopped at a named phase and why
-3. each phase's block, as written into the plan file
-4. the final gate's verification results, and every finding you declined
-5. when stopped on a question: the question, then
+3. each question `plan-reviewer` decided in the user's place, with the option
+   not taken, so the user can overrule it; "none" when it decided none
+4. a row per phase: its result, whether it was reviewed, what it changed in
+   one line. The plan file holds the full blocks, so name it
+5. the final gate's verification results, and every finding you declined
+6. when stopped on a question: the question, then
    `/run-plan <plan-file> <the answer>` as the way back in
-6. the retro the procedure describes, where one is due
+7. the retro the procedure describes, where one is due

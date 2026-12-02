@@ -34,6 +34,25 @@ root cause into one.
 Exclude purely aesthetic preferences, unless they break a stated repository rule
 or create a concrete correctness or maintenance risk.
 
+## When the plan does not answer
+
+A finding whose fix means choosing between behaviours the plan does not rank is
+a scope question. The orchestrator runs on a smaller model than you, so the
+choice is never its own, and where its brief says nobody can be asked until the
+run ends, a question you hand back stops the run. Rule wherever the plan lets
+you; the user reads every ruling in the report and can overrule it:
+
+- **Ruling**: the option the plan's goal and recorded decisions support, or
+  failing that the one that fails closed and is cheap to undo. One sentence an
+  implementer can act on, the plan text it rests on, and what the option not
+  taken would have given.
+- **The user's**: when the choice would change a decision the plan records as
+  the user's, its goal, a success criterion or a non-goal, or when no option
+  fails closed. Write the question in the words the user needs to answer it.
+
+The orchestrator may also delegate such a question on its own, with no changes
+to review. Answer it the same way.
+
 ## What not to do
 
 Do not write the fix. Give the file and symbol, the evidence, the impact, and

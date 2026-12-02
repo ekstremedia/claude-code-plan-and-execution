@@ -17,6 +17,10 @@ The metadata block is what makes the plan self-contained. Execution runs in a
 fresh session that never sees the planning conversation, so anything omitted
 here is lost. The base commit lets the orchestrator detect drift before it
 starts implementing against a codebase that has moved.
+
+Add a `- **Commits:**` line only when the user asked for commits while planning:
+per phase or at the end, and whether to push. The orchestrator commits on that
+line and leaves the tree uncommitted without it.
 -->
 
 ---

@@ -268,7 +268,7 @@ rather than through its own frontmatter. That is the next section.
 ## A forked skill is a subagent, and its rules are a subagent's
 
 `/run-plan` carries `context: fork`, so Claude Code runs its text as the task of
-a subagent instead of in the session. Five things follow. Each was measured in
+a subagent instead of in the session. Six things follow. Each was measured in
 interactive sessions on 2.1.334, and none is what the same frontmatter does in
 an ordinary skill.
 
@@ -328,6 +328,28 @@ The [sub-agents docs](https://code.claude.com/docs/en/sub-agents.md) say a
 subagent that launches background subagents *"waits for their results before
 it finishes"*; that is not what this run did. The doctor's foreground check
 covers both routes.
+
+**A phone following the session sees a task count, then the report.** While a
+fork runs, the session's transcript gets no user, assistant or system record:
+the typed command itself is written when the fork returns, with the report as
+command output. Remote Control shows that transcript, so a 95-minute run showed
+a phone the session's title and a count of running tasks. Three ways to put
+something there were measured from a forked skill. Hooks fire inside the fork
+(`PreToolUse`, `PostToolUse`, `SubagentStart`, `SubagentStop`, from settings
+and from a local agent's frontmatter), and their `systemMessage` is recorded in
+the subagent's transcript, not the session's. `SendUserFile` loads through
+`ToolSearch` and answers *"1 file delivered to user"*; no card appeared in the
+phone's chat. `PushNotification` loads the same way and answered *"Terminal
+notification sent. Mobile push requested."* with the terminal idle for a
+hundred seconds (*"Not sent — this terminal is active"* a minute after a
+keystroke there). The phone showed none of the three sent from a forked skill,
+and did show the one sent from the session itself two minutes before the last
+of them, in the same Remote Control session with the same answer from the
+tool. So what `/run-plan` can do is on the terminal side: it says where the run
+stands in a line before each delegation, which is the line the terminal keeps
+on screen; opens each delegation's description with the phase position; and
+sends one notification when the run ends or stops, for the desktop.
+`/execute-plan` runs in the session and is the route to read from a phone.
 
 ## A probe project under Claude Code's temp directory loads no `CLAUDE.md`
 
