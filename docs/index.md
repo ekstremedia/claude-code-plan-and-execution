@@ -1,16 +1,18 @@
 ---
 title: claude-code-plan-and-execution
-description: Plan with a big model, execute with cheap ones. Two Claude Code commands, four model-pinned agents, and a read-only reviewer gating the risky phases.
+description: Plan with a big model, execute with cheap ones. Three Claude Code commands, five model-pinned agents, and a read-only reviewer gating the risky phases.
 ---
 
 # claude-code-plan-and-execution
 
 Plan with an expensive model. Execute with cheap ones. Gate the risky parts.
 
-`/make-plan` researches a problem and writes a self-contained plan file.
-`/execute-plan` runs that plan in a fresh session: a cheap orchestrator delegates
-every code change to model-pinned workers, reviews the real changes, and routes
-high-risk phases through an expensive read-only reviewer.
+`/make-plan` researches a problem and writes a self-contained plan file. A cheap
+orchestrator then runs that plan: it delegates every code change to model-pinned
+workers, reviews the real changes, and routes high-risk phases through an
+expensive read-only reviewer. `/execute-plan` runs the orchestrator in a fresh
+session, where you can watch and steer each phase. `/run-plan` starts it as a
+subagent from the session that wrote the plan, in one command.
 
 **[Repository and install instructions →](https://github.com/ekstremedia/claude-code-plan-and-execution)**
 
@@ -59,7 +61,7 @@ grepping, the code, the tests, the review. That works, but it spends your most
 capable model on file searches and checkbox-ticking, and the plan it worked out
 lives only in that conversation.
 
-This repository is four subagents and two skills that split the work up. An
+This repository is five subagents and three skills that split the work up. An
 expensive model plans and writes the plan to a file. A cheap one executes it,
 handing each phase to a worker pinned to an appropriate model. An expensive
 read-only reviewer checks the parts that can actually hurt you. You install it,
@@ -100,12 +102,15 @@ Session 1 — planning        (plan mode OFF — it overrides the skill)
       ├── planner reads the decisive files itself
       └── writes plans/MyPlan.md
 
-Session 2 — execution (fresh: /model sonnet, /effort medium)
-  /execute-plan plans/MyPlan.md
+Execution — the same orchestrator, started one of two ways
+  /run-plan plans/MyPlan.md        from session 1: a forked subagent,
+      │                            pinned for the whole run, reports at the end
+  /execute-plan plans/MyPlan.md    session 2 (fresh: /model sonnet, /effort
+      │                            medium): shows each phase, can be steered
       │  model: sonnet, effort medium
       ├── phase packet ──→ implementer        (sonnet, effort high)
       │                └─→ quick-implementer  (haiku, batched, refuses judgment)
-      ├── reads real diff + new untracked files, shows you what changed
+      ├── reads real diff + new untracked files, records what changed
       ├── Risk: high ────→ plan-reviewer      (opus, read-only, fresh context)
       └── final integration gate over the accumulated change set
 ```
@@ -115,12 +120,15 @@ does not leak into the workers — though a delegation that passes an explicit
 `model` argument overrides that pin, which is how one measured run carried a
 lost skill pin all the way down into the worker tier.
 
-The two **skills** are the weaker pin: skill frontmatter applies for the current
-turn only, and a backgrounded subagent's completion notification starts a new
-turn on the session's model and effort. `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`
-in the project settings keeps each delegation in the foreground, and the session
-should be set to Sonnet at `medium` before `/execute-plan` — hence the two slash
-commands in the sketch above. [Gotchas](gotchas.md) has the measurements.
+`/make-plan` and `/execute-plan` are the weaker pin: skill frontmatter applies
+for the current turn only, and a backgrounded subagent's completion notification
+starts a new turn on the session's model and effort.
+`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` in the project settings keeps each
+delegation in the foreground, and the session should be set to Sonnet at
+`medium` before `/execute-plan` — hence the two slash commands in the sketch
+above. `/run-plan` has no such step: its orchestrator is a subagent, and a
+subagent's pin is its own. It needs the same setting for another reason, and it
+gives up being asked and steered. [Gotchas](gotchas.md) has the measurements.
 
 You can check all of it from a transcript rather than taking it on trust —
 `scripts/verify-models.py` in the repository prints which model each skill
@@ -141,8 +149,9 @@ advisor tool, and the plugin loading rules. The transcript tooling and the
 doctor's checks were re-verified on **2.1.238**, against the binary and against
 live transcripts. The skill-pin drop was measured on **2.1.239**, **2.1.251**
 and **2.1.259**; the foreground switch that prevents it, the worker status
-line and `maxTurns` enforcement were measured on **2.1.322**. Where something
-could not be verified, the page says so rather than guessing.
+line and `maxTurns` enforcement were measured on **2.1.322**; the forked route
+behind `/run-plan` was measured in interactive sessions on **2.1.334**. Where
+something could not be verified, the page says so rather than guessing.
 
 Model aliases float: `model: opus` resolves to whatever "opus" currently means,
 and that changes under you on a model release. Treat a release as a prompt-review

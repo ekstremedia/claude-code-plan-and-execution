@@ -14,8 +14,9 @@ The checkable ones are mechanized:
 asserts them against a live install — the model-override variables, the dual
 distribution paths, a dropped `permissionMode`, backgrounded delegations,
 unadapted worker agents, a worker allowlist that hides MCP servers, a skill
-that withholds a tool its workers need, wrapper refusal (`--probe`), a stale
-plugin snapshot. Prose is for understanding a failure; run the doctor to
+that withholds a tool its workers need, a `/run-plan` that has lost its fork,
+its agent or its procedure, wrapper refusal (`--probe`), a stale plugin
+snapshot. Prose is for understanding a failure; run the doctor to
 find one.
 
 ## Do not run `/make-plan` from plan mode
@@ -146,6 +147,10 @@ successfully"*, `verify-models.py` counts zero task-notifications and reports
 stays at the skill's value for the whole run. `verify-models.py` prints a
 WARNING naming the exact record where it stopped.
 
+`/run-plan` takes the pin out of the session instead of defending it there: the
+orchestrator is a subagent, and a subagent's model and effort are its own. See
+*A forked skill is a subagent, and its rules are a subagent's*, below.
+
 ## `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` overrides every `model:` pin
 
 Claude Code resolves a subagent's model in this order
@@ -256,6 +261,83 @@ missing `Edit` or `Write` rather than go around it — see
 `execute-plan` that still disallows a tool the workers need. The reach is not
 specific to this skill: any skill invoked in a session that then delegates
 passes its `disallowed-tools` down the same way.
+
+A forked skill can scope the restriction after all, through the agent it names
+rather than through its own frontmatter. That is the next section.
+
+## A forked skill is a subagent, and its rules are a subagent's
+
+`/run-plan` carries `context: fork`, so Claude Code runs its text as the task of
+a subagent instead of in the session. Five things follow. Each was measured in
+interactive sessions on 2.1.334, and none is what the same frontmatter does in
+an ordinary skill.
+
+**The pin holds for the whole run.** With `context: fork` the skill's `model:`
+is *"the forked subagent's per-invocation model"*, and `effort:` *"sets the
+forked subagent's effort level"*
+([skills docs](https://code.claude.com/docs/en/skills.md)). They override the
+named agent's own: a fork onto an agent pinned `haiku`/`low`, from a skill
+pinned `sonnet`/`medium`, ran on `claude-sonnet-5-5` at `medium`. Nothing
+replaces them at a notification or a typed message. A two-phase `/run-plan`
+started from an Opus session recorded every orchestrator record on
+`claude-sonnet-5-5` at `medium`, the implementers at `high`, the reviewer on
+`claude-opus-5-5`, and the session's own transcript holds no assistant record
+at all. The fork's report lands in the session as command output, so the
+planner's model makes no request until you type again.
+
+**`disallowed-tools` on the skill hits the wrong tier.** On a forked skill,
+`disallowed-tools: Write, NotebookEdit` left the fork with `Write` in its tool
+list and took `Write` from the worker it delegated to: the reverse of the
+intent. The restriction that works is the agent's. `disallowedTools: Write,
+NotebookEdit` in the agent the skill names took both from the orchestrator,
+`ToolSearch` could not load them back, and the worker it spawned kept `Write`
+and created its file with it. That is the scoping a skill's frontmatter cannot
+express, and it is what `agents/plan-orchestrator.md` is for. Lint and the
+doctor both fail on a `disallowed-tools` line in `run-plan` that names a tool
+the workers need.
+
+**The `agent:` line does not resolve to a plugin's agent.** Plugin agents are
+namespaced (`plan-and-execute:plan-orchestrator`). A forked skill in a plugin
+loaded with `--plugin-dir`, naming a plugin agent by its bare name, ran as
+`general-purpose`: no error, no restriction, and none of the agent's own text.
+On the plugin path `/run-plan` therefore works, with an orchestrator that is
+only instructed to leave the tree alone, as `/execute-plan`'s is. This is why
+everything the orchestrator has to know is in the skill's text and the agent
+file adds only the fence. `verify-models.py` warns when a `/run-plan` ran as
+anything but `plan-orchestrator`.
+
+**It cannot ask, and it cannot be told.** `AskUserQuestion` is not in a
+subagent's tool set, and `ToolSearch` does not load it. A message typed while
+the fork runs is queued (*"Queued · ctrl+x ctrl+s to send now"*) and delivered
+to the session after the fork has returned; the fork never sees it. Permission
+prompts do come through, labelled with the agent that asks (in the probe,
+*"Bash command · from the leaf agent"*). So `/run-plan` turns "stop and ask" into "write
+the question into the plan file and report it", and takes the answer as an
+argument to the next run. `Esc` stops the run and puts the command back in the
+prompt; a run interrupted after its first phase continued at the second when
+the command was sent again, from the record in the plan file.
+
+**Without the foreground switch the run ends at its first delegation.** With
+`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` the forked orchestrator's delegations
+returned in the foreground (`requestShape: foreground`, `spawnDepth: 1`), and
+`SendMessage` resumed a worker and handed its result back to the fork. Without
+it the worker was launched in the background, the orchestrator reported that it
+was waiting, and that report was the end of its run: the worker's completion
+notification went to the session, which picked the work up on its own model.
+The [sub-agents docs](https://code.claude.com/docs/en/sub-agents.md) say a
+subagent that launches background subagents *"waits for their results before
+it finishes"*; that is not what this run did. The doctor's foreground check
+covers both routes.
+
+## A probe project under Claude Code's temp directory loads no `CLAUDE.md`
+
+Found while measuring the section above, on 2.1.334. A throwaway project
+created under the session scratchpad (`/private/tmp/claude-<uid>/…`) started
+with no `CLAUDE.md` in context: not in the session, not in any subagent, though
+the file sat in the project root. The same project copied under the home
+directory loaded it everywhere: the session, a forked skill's orchestrator, and
+the worker below it. A probe of what a subagent inherits says nothing if it ran
+in the first place.
 
 ## A skill's `allowed-tools` is a grant, not a fence
 

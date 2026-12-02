@@ -4,8 +4,8 @@ Paste this into the target project's `CLAUDE.md`. Two lines, deliberately.
 ## Saved plans
 
 Saved implementation plans are executed only through the explicitly invoked
-`/execute-plan <plan-file>` skill. The orchestration procedure lives in that
-skill, not here.
+`/execute-plan <plan-file>` or `/run-plan <plan-file>` skill. The orchestration
+procedure lives in the skill, not here.
 ```
 
 ---
@@ -20,7 +20,7 @@ too — so the procedure was being paid for in the planner, the orchestrator,
 every implementer, every reviewer, and every unrelated session, while being used
 only during an actual plan run.
 
-The skill carries `disable-model-invocation: true`, so its body is not loaded
+Both skills carry `disable-model-invocation: true`, so the procedure is not loaded
 until you type the command. That is where a procedure used occasionally belongs.
 Keep `CLAUDE.md` for invariants that apply to all work in the repository.
 

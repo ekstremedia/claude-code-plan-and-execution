@@ -25,6 +25,12 @@ once per record. The same `.meta.json` carries `requestShape`, which says
 whether the worker ran in the foreground or the background; a backgrounded
 worker of ours is reported, because its completion is what drops the pin.
 
+A forked skill (`context: fork`, which is how `/run-plan` starts its
+orchestrator) leaves no `command_permissions` record: the main transcript holds
+the typed command and the fork's report, and nothing in between. Its run is a
+subagent transcript whose first user record is the skill's text, so that is
+where the script reads the orchestrator's model, effort and delegations.
+
 Usage:
   verify-models.py                    sweep ~/.claude/projects/
   verify-models.py SESSION.jsonl ...  inspect specific transcripts
@@ -44,7 +50,15 @@ OURS = {
     "quick-implementer",
     "plan-reviewer",
     "planning-researcher",
+    "plan-orchestrator",
 }
+# A forked skill's text reaches its subagent behind this line, which names the
+# skill's directory.
+FORKED_SKILL_PREFIX = "Base directory for this skill: "
+# The forked skill that is an orchestrator, and the agent it should run as.
+# When its `agent:` line does not resolve it runs as general-purpose instead,
+# with nothing withheld.
+FORKED_ORCHESTRATORS = {"run-plan": "plan-orchestrator"}
 # Search agents that inherit the session model — using one for breadth-first
 # research defeats the cheap researcher tier.
 INHERITS_SESSION_MODEL = {"Explore", "general-purpose", "Plan"}
@@ -89,6 +103,33 @@ def usage_line(t):
     )
 
 
+def forked_skill_name(content):
+    """The skill a subagent's first user record carries, or None."""
+    if isinstance(content, list):
+        content = " ".join(
+            b.get("text", "") for b in content if isinstance(b, dict)
+        )
+    if not isinstance(content, str) or not content.startswith(FORKED_SKILL_PREFIX):
+        return None
+    first_line = content[len(FORKED_SKILL_PREFIX):].splitlines()[0].strip()
+    return os.path.basename(first_line.rstrip("/")) or None
+
+
+def subagent_types(path):
+    """The agent types under <session>/subagents/, read from meta.json alone."""
+    base = path[:-len(".jsonl")] if path.endswith(".jsonl") else path
+    types = set()
+    for meta_path in glob.glob(os.path.join(base, "subagents", "agent-*.meta.json")):
+        try:
+            with open(meta_path) as mh:
+                meta = json.load(mh)
+        except (OSError, ValueError):
+            continue
+        if isinstance(meta, dict) and meta.get("agentType"):
+            types.add(meta["agentType"])
+    return types
+
+
 def scan_subagents(path):
     """Aggregate per-agent-type token usage from <session>/subagents/.
 
@@ -97,6 +138,10 @@ def scan_subagents(path):
     its requestShape (`foreground` or `background`). The subagent transcript's
     own usage records are the worker's spend, which never appears in the parent
     transcript.
+
+    A transcript whose first user record is a skill's text is a forked skill
+    run. It gets its own entry, keyed `<agentType> ← /<skill>`, carrying the
+    efforts it ran at and the delegations it made.
     """
     base = path[:-len(".jsonl")] if path.endswith(".jsonl") else path
     out = {}
@@ -115,6 +160,11 @@ def scan_subagents(path):
 
         usage_by_id = {}
         models = Counter()
+        efforts = []
+        delegations = Counter()
+        seen_tool_use_ids = set()
+        skill = None
+        first_user_seen = False
         try:
             fh = open(sub, errors="replace")
         except OSError:
@@ -125,28 +175,52 @@ def scan_subagents(path):
                     rec = json.loads(line)
                 except ValueError:
                     continue
-                if not isinstance(rec, dict) or rec.get("type") != "assistant":
+                if not isinstance(rec, dict):
                     continue
                 msg = rec.get("message")
                 if not isinstance(msg, dict):
                     continue
+                if rec.get("type") == "user" and not first_user_seen:
+                    first_user_seen = True
+                    skill = forked_skill_name(msg.get("content"))
+                    continue
+                if rec.get("type") != "assistant":
+                    continue
                 if msg.get("model"):
                     models[msg["model"]] += 1
+                effort = rec.get("effort")
+                if effort and effort not in efforts:
+                    efforts.append(effort)
                 u = msg.get("usage")
                 if isinstance(u, dict) and msg.get("id"):
                     usage_by_id[msg["id"]] = u
+                for block in msg.get("content") or []:
+                    if isinstance(block, dict) and block.get("name") == "Agent":
+                        block_id = block.get("id")
+                        if block_id:
+                            if block_id in seen_tool_use_ids:
+                                continue
+                            seen_tool_use_ids.add(block_id)
+                        inp = block.get("input") or {}
+                        delegations[inp.get("subagent_type") or "?"] += 1
 
         entry = out.setdefault(
-            atype,
+            f"{atype} ← /{skill}" if skill else atype,
             {
                 "runs": 0,
                 "usage": dict.fromkeys(USAGE_KEYS, 0),
                 "models": Counter(),
                 "shapes": Counter(),
+                "agent_type": atype,
+                "forked_skill": skill,
+                "efforts": [],
+                "delegations": Counter(),
             },
         )
         entry["runs"] += 1
         entry["models"].update(models)
+        entry["efforts"].extend(e for e in efforts if e not in entry["efforts"])
+        entry["delegations"].update(delegations)
         if shape:
             entry["shapes"][shape] += 1
         for k, v in sum_usage(usage_by_id).items():
@@ -273,7 +347,11 @@ def scan(path):
 def interesting(summary):
     if any(i["model"] for i in summary["invocations"]):
         return True
-    return any(unqualify(a) in OURS for a in summary["delegations"])
+    if any(unqualify(a) in OURS for a in summary["delegations"]):
+        return True
+    # A forked skill run leaves nothing of ours in the main transcript; its
+    # orchestrator and workers show up only as subagent transcripts.
+    return any(unqualify(a) in OURS for a in subagent_types(summary["path"]))
 
 
 def report(summary):
@@ -298,11 +376,32 @@ def report(summary):
     else:
         print("  skill invocations: none")
 
+    subagents = scan_subagents(summary["path"])
+    forked = {k: e for k, e in subagents.items() if e["forked_skill"]}
+    workers = {k: e for k, e in subagents.items() if not e["forked_skill"]}
+
+    if forked:
+        print("  forked skill runs (subagent transcript — the pin is the subagent's own):")
+        for entry in forked.values():
+            models = ",".join(m for m, _ in entry["models"].most_common()) or "?"
+            efforts = ",".join(entry["efforts"]) or "?"
+            runs = f"  x{entry['runs']}" if entry["runs"] > 1 else ""
+            print(
+                f"    /{entry['forked_skill']} as {entry['agent_type']}{runs}"
+                f"  model={models}  effort={efforts}"
+            )
+
     if summary["delegations"]:
         parts = [
             f"{name} x{n}" for name, n in summary["delegations"].most_common()
         ]
         print("  delegations: " + ", ".join(parts))
+    for entry in forked.values():
+        if entry["delegations"]:
+            parts = [
+                f"{name} x{n}" for name, n in entry["delegations"].most_common()
+            ]
+            print(f"  delegations from /{entry['forked_skill']}: " + ", ".join(parts))
 
     if summary.get("task_notifications"):
         print(
@@ -310,7 +409,6 @@ def report(summary):
             f"(each one starts a new turn)"
         )
 
-    subagents = scan_subagents(summary["path"])
     shapes = Counter()
     for entry in subagents.values():
         shapes.update(entry["shapes"])
@@ -321,7 +419,23 @@ def report(summary):
         )
 
     warnings = []
-    for atype, entry in subagents.items():
+    for entry in forked.values():
+        skill, atype = entry["forked_skill"], entry["agent_type"]
+        expected = FORKED_ORCHESTRATORS.get(skill)
+        if expected and unqualify(atype) != expected:
+            warnings.append(
+                f"/{skill} ran as {atype}, not {expected} — its agent: line did "
+                f"not resolve (a plugin install, or a missing agent file), so "
+                f"Write was not withheld from the orchestrator"
+            )
+        if expected and (len(entry["models"]) > 1 or len(entry["efforts"]) > 1):
+            warnings.append(
+                f"/{skill} did not hold one model and effort: "
+                f"{','.join(m for m, _ in entry['models'].most_common())} at "
+                f"{','.join(entry['efforts'])}"
+            )
+    for entry in workers.values():
+        atype = entry["agent_type"]
         n = entry["shapes"].get("background", 0)
         if n and unqualify(atype) in OURS:
             warnings.append(
@@ -329,7 +443,10 @@ def report(summary):
                 f"new turn at the session model/effort; set "
                 f"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 in the project settings env"
             )
-    for name, n in summary["delegations"].items():
+    delegated = Counter(summary["delegations"])
+    for entry in forked.values():
+        delegated.update(entry["delegations"])
+    for name, n in delegated.items():
         if name in INHERITS_SESSION_MODEL:
             warnings.append(
                 f"{name} x{n} inherits the session model — a research delegation "
@@ -369,8 +486,12 @@ def report(summary):
         )
         print(f"    {'main thread':<{width}}   {usage_line(main_usage)}")
         worker_out = 0
+        orchestrator_out = 0
+        # A forked skill run is the orchestrator, not a worker: list it first
+        # and keep it out of the worker share.
         for atype, entry in sorted(
-            subagents.items(), key=lambda kv: -kv[1]["usage"]["output_tokens"]
+            subagents.items(),
+            key=lambda kv: (not kv[1]["forked_skill"], -kv[1]["usage"]["output_tokens"]),
         ):
             label = f"{atype} x{entry['runs']}"
             models = ",".join(m for m, _ in entry["models"].most_common())
@@ -378,8 +499,11 @@ def report(summary):
                 f"    {label:<{width}}   {usage_line(entry['usage'])}"
                 + (f"   [{models}]" if models else "")
             )
-            worker_out += entry["usage"]["output_tokens"]
-        total_out = worker_out + main_usage.get("output_tokens", 0)
+            if entry["forked_skill"]:
+                orchestrator_out += entry["usage"]["output_tokens"]
+            else:
+                worker_out += entry["usage"]["output_tokens"]
+        total_out = worker_out + orchestrator_out + main_usage.get("output_tokens", 0)
         if worker_out and total_out:
             print(
                 f"    worker share of output tokens: "

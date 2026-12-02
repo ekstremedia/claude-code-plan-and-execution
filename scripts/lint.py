@@ -4,8 +4,12 @@
 - every agent and skill carries the frontmatter its role requires
 - the two read-only agents keep `permissionMode: plan` and a `tools:` allowlist
 - the two worker agents declare no `tools:` — an allowlist hides every MCP server
-- execute-plan disallows no tool a worker needs — a skill's `disallowed-tools`
-  reaches every subagent it spawns
+- neither orchestrator skill disallows a tool a worker needs — a skill's
+  `disallowed-tools` reaches every subagent it spawns
+- run-plan stays a foreground fork onto plan-orchestrator, and points at a
+  section of execute-plan that exists
+- plan-orchestrator withholds `Write` through its own `disallowedTools`, the one
+  place a restriction stays on the orchestrator
 - the two read-only agents declare no `maxTurns` — a cap that fires cuts off the
   turn that writes the report (docs/design.md)
 - the plugin manifests and the settings snippet parse as JSON
@@ -24,9 +28,16 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 READONLY_AGENTS = {"planning-researcher", "plan-reviewer"}
 WORKER_AGENTS = {"implementer", "quick-implementer"}
+ORCHESTRATOR_AGENT = "plan-orchestrator"
+
+# The two skills that delegate to the workers.
+ORCHESTRATOR_SKILLS = {"execute-plan", "run-plan"}
+
+# The heading run-plan tells its orchestrator to skip in execute-plan's file.
+SESSION_SECTION = "## In this session"
 
 # What a worker changes files and runs checks with. A skill's `disallowed-tools`
-# reaches every subagent spawned while the skill is active, so the orchestrator
+# reaches every subagent spawned while the skill is active, so an orchestrator
 # skill must not name any of these (docs/gotchas.md).
 WORKER_TOOLS = r"\b(Write|Edit|NotebookEdit|Bash)\b"
 
@@ -74,10 +85,27 @@ def check_agent(path):
         problem(path, "read-only agent without permissionMode: plan")
     if name in READONLY_AGENTS and "maxTurns" in fm:
         problem(path, "read-only agent declares maxTurns: — a cap that fires cuts off its report")
+    if name == ORCHESTRATOR_AGENT:
+        withheld = set(re.findall(r"[A-Za-z_]+", fm.get("disallowedTools", "")))
+        if not {"Write", "NotebookEdit"} <= withheld:
+            problem(path, "plan-orchestrator must withhold Write and NotebookEdit in disallowedTools")
+        needed = sorted(withheld & {"Agent", "Edit", "Bash", "Read"})
+        if needed:
+            problem(path, f"plan-orchestrator withholds {', '.join(needed)} — it delegates, edits the plan file and reads diffs with those")
+        if "tools" in fm:
+            problem(path, "plan-orchestrator declares tools: — an allowlist drops Agent, SendMessage and every MCP server unless each is listed; use disallowedTools")
+
+
+def body(path):
+    """Everything after the frontmatter."""
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    parts = text.split("\n---\n", 1)
+    return parts[1] if text.startswith("---") and len(parts) == 2 else text
 
 
 def check_skill(path):
-    """A skill must stay pinned and gated; execute-plan must not disarm its workers."""
+    """A skill must stay pinned and gated; an orchestrator skill must not disarm its workers."""
     name = os.path.basename(os.path.dirname(path))
     fm = frontmatter(path)
     if fm is None:
@@ -89,14 +117,41 @@ def check_skill(path):
     if fm.get("disable-model-invocation") != "true":
         problem(path, "lacks disable-model-invocation: true — the body would load in every session")
     denied = sorted(set(re.findall(WORKER_TOOLS, fm.get("disallowed-tools", ""))))
-    if name == "execute-plan" and denied:
+    if name in ORCHESTRATOR_SKILLS and denied:
         problem(
             path,
-            f"execute-plan disallows {', '.join(denied)} — a skill's disallowed-tools "
+            f"{name} disallows {', '.join(denied)} — a skill's disallowed-tools "
             "reaches the workers it delegates to, so they lose it too",
         )
+    if name == "run-plan":
+        check_forked_skill(path, fm)
     if name == "make-plan" and not fm.get("allowed-tools"):
         problem(path, "make-plan must declare allowed-tools")
+
+
+def check_forked_skill(path, fm):
+    """run-plan must stay a foreground fork onto the orchestrator agent."""
+    if fm.get("context") != "fork":
+        problem(path, "run-plan lacks context: fork — it would run in the planning session's own context")
+    if fm.get("background") != "false":
+        problem(path, "run-plan lacks background: false — a backgrounded fork gets the narrower background tool set")
+    if fm.get("agent") != ORCHESTRATOR_AGENT:
+        problem(path, f"run-plan must name agent: {ORCHESTRATOR_AGENT} — the agent file is what withholds Write")
+    elif not os.path.isfile(os.path.join(ROOT, "agents", ORCHESTRATOR_AGENT + ".md")):
+        problem(path, f"run-plan names agent: {ORCHESTRATOR_AGENT}, which agents/ does not ship")
+    text = body(path)
+    procedure = os.path.join(ROOT, "skills", "execute-plan", "SKILL.md")
+    if "${CLAUDE_SKILL_DIR}/../execute-plan/SKILL.md" not in text:
+        problem(path, "run-plan no longer points at ${CLAUDE_SKILL_DIR}/../execute-plan/SKILL.md — the procedure has one home")
+    if f"`{SESSION_SECTION}`" not in text:
+        problem(path, f"run-plan does not name the `{SESSION_SECTION}` section its orchestrator skips")
+    try:
+        with open(procedure, encoding="utf-8") as fh:
+            headings = [line.rstrip() for line in fh]
+    except OSError:
+        headings = []
+    if SESSION_SECTION not in headings:
+        problem(procedure, f"lacks the `{SESSION_SECTION}` heading run-plan tells its orchestrator to skip")
 
 
 def check_json(path):

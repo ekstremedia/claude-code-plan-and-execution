@@ -14,7 +14,7 @@ The original version of this setup called it five. It listed six.
 |---|---|---|---|
 | **Planner** | `skills/make-plan` | opus (fable when the design is genuinely open) | Synthesis: architecture, phase design, risk, resolving competing approaches |
 | **Planning researcher** | `agents/planning-researcher.md` | sonnet | Breadth-first codebase search, so the planner is not paying planner rates to grep |
-| **Orchestrator** | `skills/execute-plan` | sonnet | Sequencing, delegating, reviewing, filtering findings |
+| **Orchestrator** | `skills/execute-plan`, or `skills/run-plan` forked onto `agents/plan-orchestrator.md` | sonnet | Sequencing, delegating, reviewing, filtering findings |
 | **Implementer** | `agents/implementer.md` | sonnet | Writes the code and the tests. Most tokens go here |
 | **Quick implementer** | `agents/quick-implementer.md` | haiku | Mechanical, exactly-specified work. Refuses anything else |
 | **Reviewer** | `agents/plan-reviewer.md` | opus | Read-only gate at risk points and at the end |
@@ -28,7 +28,7 @@ transcripts, deduped and grouped by each worker's recorded `agentType`.
 
 Skills can set `model:` for the turn — literally for the turn, which is its own
 trap, see [Gotchas](gotchas.md) — and can even fork into a subagent with
-`context: fork`. But workers need **isolated context** as much as they need a
+`context: fork`, which is how `/run-plan` starts the orchestrator. But workers need **isolated context** as much as they need a
 model pin: verbose test output, file reads, and failed attempts stay inside the
 worker, and only a short report crosses back. Subagents give both. That isolation
 is the entire reason a long implementation phase does not swamp the
@@ -47,9 +47,10 @@ here. Restriction lives in the read-only agents, which keep theirs. See
 ## Why the plan is a file
 
 A plan held in a conversation dies with that conversation, and survives
-compaction only by luck. On disk it can be executed in a fresh session that never
-loads the planning transcript — cheaper, and cleaner, because the executor sees
-requirements instead of the deliberation that produced them.
+compaction only by luck. On disk it can be executed in a fresh session, or by a
+subagent, that never loads the planning transcript — cheaper, and cleaner,
+because the executor sees requirements instead of the deliberation that produced
+them.
 
 That only works if the plan is genuinely self-contained, which is what the
 [plan-file contract](https://github.com/ekstremedia/claude-code-plan-and-execution/blob/main/templates/PLAN-TEMPLATE.md)
@@ -71,6 +72,37 @@ path. Run `/make-plan` from plan mode and you get a plan outside the repository
 produced by an expensive model doing its own grepping — the two failures this
 whole design exists to prevent, at once. So `/make-plan` checks and refuses. See
 [Gotchas](gotchas.md).
+
+## Two ways to run the orchestrator
+
+The orchestrator is one procedure with two entry points. The difference between
+them is where it runs.
+
+| | `/execute-plan` | `/run-plan` |
+|---|---|---|
+| Where the orchestrator runs | The session itself | A subagent the skill forks (`context: fork`) |
+| How it gets a clean context | A fresh session, or `/clear` | The fork: it never sees the conversation |
+| What decides its model and effort | The skill's pin for one turn, then the session's settings | The subagent's own pin, for the whole run |
+| What you see while it runs | Every message, and each phase's changes as they land | Its latest message and tool calls; `ctrl+o` for its transcript |
+| Questions and steering | It can ask, and a typed message redirects it | Neither. It stops and reports, and the answer is an argument to the next run |
+| `Write` withheld from the orchestrator | No: a skill's restriction reaches the workers too | Yes, by the agent's `disallowedTools`, on a local install |
+| Cost to the planning session | None; it is another session | None while it runs; the report lands in its context |
+
+`/run-plan` exists because the left column's ritual — clear, set the model, set
+the effort, then run — is three steps whose only purpose is to produce what a
+subagent has by construction. `/execute-plan` stays because a subagent cannot be
+talked to. On a plan with open edges, being asked a question and being able to
+redirect with a sentence is worth the ritual.
+
+The procedure has one home. `run-plan`'s text tells its orchestrator to read
+`execute-plan`'s file and follow it, without the section about being the
+session, and with the few rules that change when nobody can be asked: the
+per-phase change list goes into the plan file, a scope question ends the run as
+its report, and a second run continues from the first unchecked phase. Lint
+fails if that pointer or the heading it names goes missing, and the doctor fails
+on an install where the two skills are out of step. The measurements behind
+every row are in
+[Gotchas](gotchas.md#a-forked-skill-is-a-subagent-and-its-rules-are-a-subagents).
 
 ## The phase packet
 
@@ -143,8 +175,11 @@ and a pasted patch collapses the role split that makes the review independent.
 
 ## What the orchestrator is actually prevented from doing
 
-Nothing, by the harness. "The orchestrator writes no code" is an instruction,
-and this section exists because for a while it read as half a guarantee.
+Under `/execute-plan`: nothing, by the harness. "The orchestrator writes no
+code" is an instruction, and this section exists because for a while it read as
+half a guarantee. Under `/run-plan` from a local install: `Write` and
+`NotebookEdit`, and the end of this section says why that route can do what the
+other cannot.
 
 Up to 0.3.1 the skill carried `disallowed-tools: Write, NotebookEdit`, so the
 orchestrator could not create a file with `Write`. The restriction did not stop
@@ -176,6 +211,18 @@ an allowlist. It pre-approves the tools it names for the turn and restricts
 nothing — see
 [Gotchas](gotchas.md#a-skills-allowed-tools-is-a-grant-not-a-fence).
 
+`/run-plan` gets the scoping the skill could not have. Its orchestrator is a
+subagent, and a subagent has an agent file. `disallowedTools: Write,
+NotebookEdit` in `agents/plan-orchestrator.md` takes both tools from the
+orchestrator and from nobody else: measured on 2.1.334, the orchestrator had
+neither and could not load them, and the worker it delegated to created its file
+with `Write`. It is the same partial fence as before in what it covers — the
+orchestrator keeps `Edit` for the plan file and `Bash` for diffs, and either can
+change a file — but it no longer costs the workers anything. It holds on a local
+install only. From the plugin the skill's `agent:` line does not resolve and the
+orchestrator runs as `general-purpose`, instructed and unfenced
+([Gotchas](gotchas.md#a-forked-skill-is-a-subagent-and-its-rules-are-a-subagents)).
+
 ## What the user sees of a worker
 
 Isolation cuts both ways. The verbose middle of a phase stays out of the
@@ -189,7 +236,9 @@ orchestrator, having read the phase's diff, lists what changed — each changed
 file with its `git diff --stat` line, each new file with its line count, each
 check and its result, its verdict — so the change set reaches the chat once
 per phase, from the tier that has just verified it rather than from the
-worker's own account. And `scripts/subagent-statusline.py` rewrites each
+worker's own account. Under `/run-plan` the chat shows only the orchestrator's
+latest message, so the same list goes into the plan file under the phase and
+into the report at the end. And `scripts/subagent-statusline.py` rewrites each
 worker's row from the worker's transcript every few seconds: current action,
 files changed, last check. That half is optional and off until a project adds
 the `subagentStatusLine` entry to its settings, and only the `install.sh` path

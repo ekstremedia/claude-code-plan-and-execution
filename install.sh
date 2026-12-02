@@ -17,9 +17,9 @@
 #
 # --update is the routine "this repo changed, pull it in" path, and the one to
 # reach for after a fix lands here. It overwrites the skills, the status-line
-# script and the two read-only agents, which hold nothing project-specific, and
-# never touches implementer or quick-implementer — those name the project's own
-# test and lint commands and its own danger zones, so they are meant to diverge.
+# script and the three agents that hold nothing project-specific, and never
+# touches implementer or quick-implementer — those name the project's own test
+# and lint commands and its own danger zones, so they are meant to diverge.
 #
 # --uninstall removes exactly the files install places. Worker agents that were
 # adapted to the project survive unless --force is added; plans/, the CLAUDE.md
@@ -304,8 +304,8 @@ Next:
        ## Saved plans
 
        Saved implementation plans are executed only through the explicitly
-       invoked \`/execute-plan <plan-file>\` skill. The orchestration procedure
-       lives in that skill, not here.
+       invoked \`/execute-plan <plan-file>\` or \`/run-plan <plan-file>\` skill.
+       The orchestration procedure lives in the skill, not here.
 
   4. Check the wiring. Every FAIL is a way this setup breaks silently:
 
@@ -316,6 +316,9 @@ cat <<EOF
   5. Run it:
 
        /make-plan MyPlan <the problem>
-       # then, in a fresh session set to /model sonnet and /effort medium:
+       # then, from the same session, in one command:
+       /run-plan plans/MyPlan.md
+       # or, to see and steer each phase, in a fresh session set to
+       # /model sonnet and /effort medium:
        /execute-plan plans/MyPlan.md
 EOF

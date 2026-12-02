@@ -6,7 +6,9 @@
 The record shapes below are the ones Claude Code 2.1.322 writes: a streamed
 assistant message appears as several records that repeat its blocks, a tool
 result arrives in a user record, and a worker's transcript sits under
-`<session>/subagents/agent-<id>.jsonl` beside an `agent-<id>.meta.json`.
+`<session>/subagents/agent-<id>.jsonl` beside an `agent-<id>.meta.json`. A
+forked skill's run, read on 2.1.334, is such a transcript too, opening with the
+skill's text.
 
 Standard library only.
 """
@@ -147,6 +149,78 @@ class VerifyModels(unittest.TestCase):
         self.assertEqual(summary["task_notifications"], 1)
         self.assertEqual(len(summary["pin_drops"]), 1)
         self.assertTrue(summary["pin_drops"][0]["after_notification"])
+
+    def forked(self, agent_id, agent_type, *records, skill="run-plan"):
+        """A forked skill's run: a subagent whose first user record is the skill's text."""
+        base = os.path.join(self.tmp.name, "abc", "subagents", f"agent-{agent_id}")
+        first = {
+            "type": "user",
+            "message": {
+                "content": f"Base directory for this skill: /p/.claude/skills/{skill}\n\nYou are the ORCHESTRATOR"
+            },
+        }
+        write_jsonl(base + ".jsonl", [first, *records])
+        with open(base + ".meta.json", "w", encoding="utf-8") as fh:
+            json.dump({"agentType": agent_type, "requestShape": "foreground"}, fh)
+
+    def report_of(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            verify_models.report(verify_models.scan(self.session))
+        return out.getvalue()
+
+    def test_a_forked_skill_run_is_read_from_its_subagent_transcript(self):
+        # The main transcript of a forked run holds the typed command and the
+        # fork's report: no command_permissions record, no assistant record.
+        write_jsonl(self.session, [{"type": "user", "message": {"content": "/run-plan plans/X.md"}}])
+        call = tool_use("toolu_1", "Agent", subagent_type="implementer")
+        self.forked(
+            "o1",
+            "plan-orchestrator",
+            assistant("m1", call, effort="medium"),
+            assistant("m1", call, effort="medium"),
+            assistant("m2", tool_use("toolu_2", "Agent", subagent_type="plan-reviewer"), effort="medium"),
+        )
+        self.worker("a1", "implementer", "foreground")
+
+        entry = verify_models.scan_subagents(self.session)["plan-orchestrator ← /run-plan"]
+        self.assertEqual(entry["forked_skill"], "run-plan")
+        self.assertEqual(entry["efforts"], ["medium"])
+        self.assertEqual(entry["delegations"], {"implementer": 1, "plan-reviewer": 1})
+
+        self.assertTrue(verify_models.interesting(verify_models.scan(self.session)))
+        out = self.report_of()
+        self.assertIn("/run-plan as plan-orchestrator  model=claude-sonnet-5-5  effort=medium", out)
+        self.assertIn("delegations from /run-plan: implementer x1, plan-reviewer x1", out)
+        self.assertNotIn("WARNING", out)
+        # 20 orchestrator output tokens and 10 from the one worker: the
+        # orchestrator is not counted as a worker.
+        self.assertIn("worker share of output tokens: 33%", out)
+
+    def test_a_forked_orchestrator_on_the_wrong_agent_is_reported(self):
+        write_jsonl(self.session, [{"type": "user", "message": {"content": "/run-plan plans/X.md"}}])
+        self.forked("o1", "general-purpose", assistant("m1"))
+        self.assertIn(
+            "WARNING: /run-plan ran as general-purpose, not plan-orchestrator",
+            self.report_of(),
+        )
+
+    def test_a_forked_orchestrator_that_changed_effort_is_reported(self):
+        write_jsonl(self.session, [{"type": "user", "message": {"content": "/run-plan plans/X.md"}}])
+        self.forked(
+            "o1",
+            "plan-orchestrator",
+            assistant("m1", effort="medium"),
+            assistant("m2", effort="xhigh"),
+        )
+        self.assertIn("WARNING: /run-plan did not hold one model and effort", self.report_of())
+
+    def test_another_forked_skill_is_listed_without_orchestrator_checks(self):
+        write_jsonl(self.session, [assistant("m1")])
+        self.forked("o1", "general-purpose", assistant("m1", effort="low"), skill="deep-research")
+        out = self.report_of()
+        self.assertIn("/deep-research as general-purpose", out)
+        self.assertNotIn("WARNING", out)
 
 
 class SubagentStatusline(unittest.TestCase):

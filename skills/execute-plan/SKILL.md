@@ -12,6 +12,8 @@ or configuration. The only file you may edit is the plan file itself — for pha
 status, review outcomes, and documented deviations. Your job is delegating,
 reviewing, sequencing, and owning correctness.
 
+## In this session
+
 The harness enforces none of that. A tool withheld from you is withheld from
 every worker you delegate to, so this skill withholds nothing, and "the plan
 file only" is a rule you hold yourself to: `Edit` on the plan file, and every

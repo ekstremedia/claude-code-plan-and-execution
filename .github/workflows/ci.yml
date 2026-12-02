@@ -71,6 +71,14 @@ jobs:
           # disallowed-tools reaches the workers it delegates to.
           grep -q 'PASS  skill execute-plan withholds no tool' <<<"$out"
 
+          # /run-plan forks onto plan-orchestrator. That agent's own
+          # disallowedTools is the one restriction that stays on the
+          # orchestrator, and the skill finds its procedure in execute-plan.
+          grep -q 'PASS  local install complete: 5 agents, 3 skills' <<<"$out"
+          grep -q 'PASS  plan-orchestrator withholds Write from the orchestrator alone' <<<"$out"
+          grep -q 'PASS  skill run-plan withholds no tool' <<<"$out"
+          grep -q 'PASS  skill run-plan forks onto plan-orchestrator' <<<"$out"
+
           # The snippet's status line points at the script install placed, and
           # the script answers a tick with no workers by printing nothing.
           grep -q 'PASS  subagentStatusLine' <<<"$out"
@@ -105,12 +113,42 @@ jobs:
           out="$(scripts/doctor.sh "$proj")"
           grep -q 'PASS  skill execute-plan withholds no tool' <<<"$out"
 
+          # /run-plan and its agent come as a pair. One without the other is a
+          # partial install; an install from before both is complete without
+          # them, and --update adds them.
+          rm "$proj/.claude/agents/plan-orchestrator.md"
+          out="$(scripts/doctor.sh "$proj" || true)"
+          grep -q 'FAIL  partial local install: 4/5 agents, 3/3 skills' <<<"$out"
+          rm -r "$proj/.claude/skills/run-plan"
+          out="$(scripts/doctor.sh "$proj")"
+          grep -q 'PASS  local install complete: 4 agents, 2 skills' <<<"$out"
+          grep -q 'info  /run-plan is not installed' <<<"$out"
+          ./install.sh "$proj" --update >/dev/null
+          out="$(scripts/doctor.sh "$proj")"
+          grep -q 'PASS  local install complete: 5 agents, 3 skills' <<<"$out"
+
+          # On the forked skill a disallowed-tools line leaves the fork its
+          # Write and takes it from the workers, so doctor fails on it there
+          # too. The fence belongs on the agent, and doctor fails when the
+          # agent has lost it.
+          sed -i 's/^effort: medium$/&\ndisallowed-tools: Write/' \
+            "$proj/.claude/skills/run-plan/SKILL.md"
+          sed -i 's/^disallowedTools:.*$/disallowedTools: NotebookEdit/' \
+            "$proj/.claude/agents/plan-orchestrator.md"
+          out="$(scripts/doctor.sh "$proj" || true)"
+          grep -q 'FAIL  skill run-plan disallows Write' <<<"$out"
+          grep -q 'FAIL  plan-orchestrator no longer withholds Write' <<<"$out"
+          ./install.sh "$proj" --update >/dev/null
+          scripts/doctor.sh "$proj" >/dev/null
+
           # Uninstall removes only what install placed: a user file dropped
           # into the templates directory survives, ours go.
           touch "$proj/.claude/plan-and-execute-templates/user-notes.md"
           ./install.sh "$proj" --uninstall --force
           test ! -e "$proj/.claude/agents/implementer.md"
+          test ! -e "$proj/.claude/agents/plan-orchestrator.md"
           test ! -e "$proj/.claude/skills/make-plan/SKILL.md"
+          test ! -e "$proj/.claude/skills/run-plan/SKILL.md"
           test ! -e "$proj/.claude/plan-and-execute/subagent-statusline.py"
           test ! -e "$proj/.claude/plan-and-execute-templates/PLAN-TEMPLATE.md"
           test -e "$proj/.claude/plan-and-execute-templates/user-notes.md"

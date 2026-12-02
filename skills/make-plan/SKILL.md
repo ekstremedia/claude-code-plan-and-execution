@@ -112,7 +112,7 @@ trusts and builds on.
 
 Cover the contract below, or fill the project's own plan template if it has one.
 
-It must be self-contained. Execution happens in a fresh session that never sees
+It must be self-contained. Execution happens in a fresh context that never sees
 this conversation, so anything you know and do not write down is lost.
 
 Metadata: base commit, branch, date, goal, user-visible success criteria,
@@ -141,19 +141,29 @@ That path is canonical and it is the only copy. Do not also write to
 
 State the base commit you planned against, then give exactly this handoff:
 
-> Plan written to `plans/<PlanName>.md`.
-> Start a fresh session — or `/clear` — set `/model sonnet` and `/effort
-> medium` (or start `claude --model sonnet --effort medium`), then run:
-> `/execute-plan plans/<PlanName>.md`
+> Plan written to `plans/<PlanName>.md`. Two ways to run it:
+>
+> **From here, in one command:** `/run-plan plans/<PlanName>.md`
+> The orchestrator starts as a subagent with its own context, on Sonnet at
+> medium. You see which worker is running and any permission prompt, and its
+> report when it finishes or stops on a question.
+>
+> **Phase by phase, where you can steer:** start a fresh session — or `/clear`
+> — set `/model sonnet` and `/effort medium` (or start `claude --model sonnet
+> --effort medium`), then run `/execute-plan plans/<PlanName>.md`
+> Each phase's changes are shown as they land, and you can answer or redirect
+> between phases.
 
-The fresh session is not a formality: it keeps this planning conversation out of
-the executor's context. Setting the session model and effort is not a formality
-either. `/execute-plan`'s own `model: sonnet` / `effort: medium` pin covers the
-first turn, and the session's settings are what the run falls back to — so the
-session is what actually decides the orchestrator's tier. `/clear` keeps the
-session's current model and effort, so set them explicitly either way.
+Both routes keep this planning conversation out of the executor's context:
+`/run-plan` by starting a subagent, `/execute-plan` only when the session is
+fresh. The session settings matter on the second route alone. `/execute-plan`'s
+own `model: sonnet` / `effort: medium` pin covers the first turn, and the
+session's settings are what the run falls back to — so the session is what
+actually decides the orchestrator's tier. `/clear` keeps the session's current
+model and effort, so set them explicitly either way. `/run-plan`'s pin belongs
+to its subagent and holds for the whole run.
 
 Where the setup has a skill for interrogating a document — `grilling` and
 `grill-with-docs` are the names it usually ships under — offer it as an optional
-step on the written plan before that fresh session. A plan is cheapest to fix
-while it is still only a file.
+step on the written plan before either route. A plan is cheapest to fix while it
+is still only a file.

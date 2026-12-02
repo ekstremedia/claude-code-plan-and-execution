@@ -5,7 +5,7 @@ description: How this workflow works alongside skill collections it does not dep
 
 # Composing with other skill packs
 
-This workflow is two skills and four agents. It is not a skill collection, and it
+This workflow is three skills and five agents. It is not a skill collection, and it
 deliberately does not become one. Other people ship collections that cover the
 parts this one leaves alone — turning a conversation into tickets, test-first
 implementation, stress-testing a document, resolving a merge conflict — and a

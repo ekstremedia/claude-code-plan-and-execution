@@ -1,10 +1,12 @@
 # claude-code-plan-and-execution
 
-A two-command workflow for Claude Code: **`/make-plan`** researches and writes a
-self-contained plan file with an expensive model, **`/execute-plan`** runs that
-plan in a fresh session with a cheap orchestrator that delegates every code change
-to model-pinned worker agents and gates the risky phases behind an expensive
-reviewer.
+A plan-then-execute workflow for Claude Code: **`/make-plan`** researches and
+writes a self-contained plan file with an expensive model, and a cheap
+orchestrator executes it, delegating every code change to model-pinned worker
+agents and gating the risky phases behind an expensive reviewer.
+**`/execute-plan`** runs that orchestrator in a fresh session, phase by phase in
+front of you. **`/run-plan`** starts it as a subagent from the session that
+wrote the plan, in one command.
 
 The point is not saving money. It is that a big model doing grep, running test
 suites, and sequencing checkboxes is a big model not doing the thing it is good
@@ -15,8 +17,10 @@ checks re-verified on **2.1.238**. The model-pin drop described below was
 measured on **2.1.239**, **2.1.251** and **2.1.259**; the foreground switch that
 prevents it, the worker status line and `maxTurns` were measured on
 **2.1.322**; that a skill's tool restriction reaches the workers it delegates
-to, on **2.1.322** through **2.1.333**. Command names and model aliases drift;
-the structure is the durable part.
+to, on **2.1.322** through **2.1.333**; the forked route — `/run-plan`, its
+orchestrator's pin and the restriction that stays on the orchestrator — in
+interactive sessions on **2.1.334**. Command names and model aliases drift; the
+structure is the durable part.
 
 ---
 
@@ -29,7 +33,8 @@ the structure is the durable part.
 /plugin install plan-and-execute
 ```
 
-Commands become `/plan-and-execute:make-plan` and `/plan-and-execute:execute-plan`.
+Commands become `/plan-and-execute:make-plan`, `/plan-and-execute:execute-plan`
+and `/plan-and-execute:run-plan`.
 
 **Into a project** — copies the files into `.claude/`, where you can edit them:
 
@@ -54,8 +59,10 @@ doctor again after either.
 > `permissionMode`, `hooks`, and `mcpServers` in plugin-packaged agents. The two
 > read-only agents — `planning-researcher` and `plan-reviewer` — rely on
 > `permissionMode: plan` to be *unable* to write. Installed as a plugin they are
-> only instructed not to write. Use `install.sh` if that distinction matters to
-> you.
+> only instructed not to write. `/run-plan` loses its fence the same way: a
+> forked skill's `agent:` line does not resolve to a plugin's namespaced agent,
+> so its orchestrator runs as `general-purpose`, with `Write` (measured on
+> 2.1.334). Use `install.sh` if that distinction matters to you.
 
 **Pick one path per project.** Plugin agents are namespaced
 (`plan-and-execute:plan-reviewer`), so they do not shadow a project's own copies
@@ -83,11 +90,45 @@ the skill: research gets forced onto `Explore` at planner rates and the plan is
 written outside the repository. `/make-plan` replaces plan mode rather than
 composing with it, and refuses to run inside it.
 
+Then execute the plan, one of two ways. Both need
+`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` in `.claude/settings.json` `env`.
+
+### From the planning session: `/run-plan`
+
+```
+/run-plan plans/RefreshTokens.md
+```
+
+No `/clear` and no `/model`. The skill is a forked one (`context: fork`), so
+Claude Code starts the orchestrator as a subagent with its own context, on
+Sonnet at `medium`. That pin belongs to the subagent: it holds for the whole
+run, whatever the session is set to, and the planning session's model makes no
+request while the run is going.
+
+While it runs you see the orchestrator's latest message and tool calls under
+the command (`ctrl+o` opens its full transcript), the running worker's row
+under the prompt, and a worker's permission prompt, labelled with the agent
+that asks. When it ends you get one report: each phase's changes, the final gate's
+results, the findings it declined.
+
+What you give up is steering. The orchestrator cannot ask you a question, and a
+message you type is held until it has finished. On a scope decision the plan
+does not answer it stops, writes the question into the plan file and reports
+it; `/run-plan plans/RefreshTokens.md <your answer>` goes on from the first
+unchecked phase. Each phase's changes are written into the plan file as the
+phase is checked off, so `Esc` mid-run loses nothing that was finished: the
+command comes back in the prompt, and running it again continues.
+
+Afterwards you are still in the planning session, on the planner's model, with
+the planning conversation and the report in context. `/clear` before doing
+other work there.
+
+### In a fresh session: `/execute-plan`
+
 ```
 # new session — set the session model and effort, not just the skill's:
 #   /model sonnet  and  /effort medium
 #   or start it as: claude --model sonnet --effort medium
-# and CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 in .claude/settings.json env
 /execute-plan plans/RefreshTokens.md
 ```
 
@@ -107,10 +148,10 @@ change set. If execution recorded
 deviations, it closes with a short retro suggesting which of them belong in
 `CLAUDE.md` or a `bin/` wrapper — suggestions only; the user decides.
 
-Steering mid-run works normally — *"redo phase 3, the overlay change missed the
-trip filter"* is picked up as a follow-up delegation. A typed message does end
-the skill's turn, so from there the run is on the session's model and effort:
-the other reason to set them first.
+Steering mid-run works normally on this route — *"redo phase 3, the overlay
+change missed the trip filter"* is picked up as a follow-up delegation. A typed
+message does end the skill's turn, so from there the run is on the session's
+model and effort: the other reason to set them first.
 
 ### Seeing what the workers do
 
@@ -122,7 +163,8 @@ gap.
 **In the chat, per phase.** After reading a phase's diff the orchestrator lists
 what the phase changed — every changed file with its `git diff --stat` line,
 every new file with its line count, each check the worker ran, and its verdict
-— before anything else happens.
+— before anything else happens. Under `/run-plan` the same list goes into the
+plan file under the phase, and into the report at the end.
 
 **Under the prompt, live.** `scripts/subagent-statusline.py` rewrites each
 worker's row from the worker's own transcript, every few seconds:
@@ -164,8 +206,8 @@ voluminous, the run is long, or the phases are independent.
 |---|---|
 | Small, deterministic edit | Sonnet directly; batched Haiku for mechanical sets |
 | Normal feature, clear multi-file bug | Sonnet directly, optionally one closing review |
-| Long-running or context-heavy feature | `/make-plan` → `/execute-plan` |
-| Migration, auth, security, public API, AI integration | Opus plan → `/execute-plan` → review gates |
+| Long-running or context-heavy feature | `/make-plan` → `/run-plan` or `/execute-plan` |
+| Migration, auth, security, public API, AI integration | Opus plan → `/execute-plan` → review gates, where you can steer |
 | Genuinely open-ended architecture | Fable plan → same execution path |
 | Plan turns out to be wrong | Stop, fix the plan with the big model, record the deviation, resume |
 
@@ -177,6 +219,8 @@ voluminous, the run is long, or the phases are independent.
 |---|---|---|
 | `skills/make-plan/` | Planner. Research budget, plan-file contract, handoff. | `opus` |
 | `skills/execute-plan/` | Orchestrator. Delegates, reviews, gates, integrates. | `sonnet` |
+| `skills/run-plan/` | The same orchestrator, forked into a subagent from the planning session. Its procedure is `execute-plan`'s file. | `sonnet` |
+| `agents/plan-orchestrator.md` | The agent `/run-plan` forks onto. Withholds `Write` from the orchestrator alone. | `sonnet` |
 | `agents/planning-researcher.md` | Read-only breadth search during planning. | `sonnet` |
 | `agents/implementer.md` | Writes the code and the tests, one phase at a time. | `sonnet` |
 | `agents/quick-implementer.md` | Mechanical, exactly-specified work. Refuses judgment. | `haiku` |
@@ -270,6 +314,30 @@ background. The script prints the tally — `worker request shape (meta.json):
 foreground x12` — and warns when one of this workflow's agents was
 backgrounded.
 
+A `/run-plan` run leaves no `command_permissions` record. The main transcript
+holds the typed command and the report, and the orchestrator is a subagent
+transcript whose first record is the skill's text. The script reads its model,
+effort and delegations from there. A two-phase run on 2.1.334, started from an
+Opus session:
+
+```text
+  skill invocations: none
+  forked skill runs (subagent transcript — the pin is the subagent's own):
+    /run-plan as plan-orchestrator  model=claude-sonnet-5-5  effort=medium
+  delegations from /run-plan: implementer x2, plan-reviewer x1
+  worker request shape (meta.json): foreground x4
+  tokens (usage records, deduped by message id; out includes thinking):
+    main thread                        out       0   in       0   cache-read       0   cache-new       0
+    plan-orchestrator ← /run-plan x1   out    4.3k   in      22   cache-read  410.4k   cache-new   46.2k   [claude-sonnet-5-5]
+    implementer x2                     out    2.7k   in      24   cache-read  357.0k   cache-new   28.2k   [claude-sonnet-5-5]
+    plan-reviewer x1                   out    2.1k   in       6   cache-read   11.7k   cache-new    7.2k   [claude-opus-5-5]
+    worker share of output tokens: 53%
+```
+
+The main thread's zeros are the point: the Opus session spent nothing on the
+run. The script warns when `/run-plan` ran as anything but `plan-orchestrator`,
+which is what a plugin install or a missing agent file produces.
+
 79% of what the run wrote came out of the workers, on their pinned models. The
 bracketed model is read from the worker's own transcript, and there it does
 reflect the pin: this session was configured on Sonnet, yet the reviewer's
@@ -301,6 +369,12 @@ One-line check for the reader: no delegation answers "Async agent launched
 successfully", and `scripts/verify-models.py` reports zero task-notifications
 and `foreground` for every worker.
 
+`/run-plan` needs the same switch for a different reason. Its pin cannot drop,
+but without the switch its orchestrator's first worker is backgrounded, the
+orchestrator reports that it is waiting, and that report ends its run. The
+worker's result then arrives in the planning session, on that session's model
+(measured on 2.1.334).
+
 **`CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`** makes Claude Code ignore every agent's
 `model:` frontmatter, which collapses the whole tiering onto one model,
 silently. Do not set it. `CLAUDE_CODE_SUBAGENT_MODEL` on its own is only a
@@ -322,7 +396,7 @@ prompts, removes command drift, and keeps test output out of context. See
 
 ## Composing with other skill packs
 
-This is two skills and four agents, not a skill collection. Where a project also
+This is three skills and five agents, not a skill collection. Where a project also
 has one installed — [mattpocock/skills](https://github.com/mattpocock/skills) is
 the one this was written against — the two compose without either depending on
 the other: `/make-plan` reads `CONTEXT.md` and `docs/adr/` where they exist,

@@ -57,8 +57,8 @@ The explicit gate is the better instrument *here* because it is predictable, it
 starts clean instead of inheriting the orchestrator's framing, and it is aimed at
 a defined change set.
 
-So the orchestrator skill says to keep the advisor off in this mode. If you have
-one saved globally:
+So the orchestrator skill says to keep the advisor off in this mode, and
+`/run-plan` runs that same procedure. If you have one saved globally:
 
 ```
 /advisor          # inspect / change / disable for this session

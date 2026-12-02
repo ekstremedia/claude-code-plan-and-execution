@@ -95,8 +95,14 @@ esac
 
 READONLY_AGENTS="planning-researcher plan-reviewer"
 WORKER_AGENTS="implementer quick-implementer"
-ALL_AGENTS="$READONLY_AGENTS $WORKER_AGENTS"
-SKILLS="make-plan execute-plan"
+CORE_AGENTS="$READONLY_AGENTS $WORKER_AGENTS"
+CORE_SKILLS="make-plan execute-plan"
+# /run-plan and the agent it forks onto arrived together, after the four agents
+# and two skills above. An install from before them is complete without them.
+ORCH_AGENT="plan-orchestrator"
+FORK_SKILL="run-plan"
+ALL_AGENTS="$CORE_AGENTS $ORCH_AGENT"
+SKILLS="$CORE_SKILLS $FORK_SKILL"
 
 echo "doctor: $TARGET"
 echo "        (source repo: $SRC)"
@@ -133,7 +139,7 @@ if [[ -n "$force_at" ]]; then
 elif [[ -n "$model_at" && -n "$CC_VERSION" ]] && version_lt "$CC_VERSION" "2.1.251"; then
   fail "CLAUDE_CODE_SUBAGENT_MODEL is set in $model_at — on Claude Code $CC_VERSION (before 2.1.251) it overrides every model pin"
 elif [[ -n "$model_at" ]]; then
-  warn "CLAUDE_CODE_SUBAGENT_MODEL is set in $model_at — since 2.1.251 only a default for agents with no model: pin, so the four pinned agents keep theirs; before 2.1.251 it overrode every pin"
+  warn "CLAUDE_CODE_SUBAGENT_MODEL is set in $model_at — since 2.1.251 only a default for agents with no model: pin, so the pinned agents here keep theirs; before 2.1.251 it overrode every pin"
 else
   pass "no subagent model override: CLAUDE_CODE_SUBAGENT_MODEL_FORCE and CLAUDE_CODE_SUBAGENT_MODEL are unset"
 fi
@@ -148,14 +154,20 @@ fi
 # Local files and an enabled plugin must not both be active: plugin agents are
 # namespaced, so both load, and the plugin copies have lost permissionMode.
 
-local_agents=0
-for a in $ALL_AGENTS; do
-  [[ -f "$TARGET/.claude/agents/$a.md" ]] && local_agents=$((local_agents + 1))
+core_agents=0
+for a in $CORE_AGENTS; do
+  [[ -f "$TARGET/.claude/agents/$a.md" ]] && core_agents=$((core_agents + 1))
 done
-local_skills=0
-for s in $SKILLS; do
-  [[ -f "$TARGET/.claude/skills/$s/SKILL.md" ]] && local_skills=$((local_skills + 1))
+core_skills=0
+for s in $CORE_SKILLS; do
+  [[ -f "$TARGET/.claude/skills/$s/SKILL.md" ]] && core_skills=$((core_skills + 1))
 done
+fork_agent=0
+[[ -f "$TARGET/.claude/agents/$ORCH_AGENT.md" ]] && fork_agent=1
+fork_skill=0
+[[ -f "$TARGET/.claude/skills/$FORK_SKILL/SKILL.md" ]] && fork_skill=1
+local_agents=$((core_agents + fork_agent))
+local_skills=$((core_skills + fork_skill))
 
 plugin_enabled=""
 for f in "$TARGET/.claude/settings.json" "$TARGET/.claude/settings.local.json" \
@@ -167,12 +179,15 @@ for f in "$TARGET/.claude/settings.json" "$TARGET/.claude/settings.local.json" \
   fi
 done
 
-if [[ $local_agents -eq 4 && $local_skills -eq 2 ]]; then
+if [[ $local_agents -eq 5 && $local_skills -eq 3 ]]; then
+  pass "local install complete: 5 agents, 3 skills under .claude/"
+elif [[ $core_agents -eq 4 && $core_skills -eq 2 && $((fork_agent + fork_skill)) -eq 0 ]]; then
   pass "local install complete: 4 agents, 2 skills under .claude/"
+  info "/run-plan is not installed — this install predates it; install.sh --update adds the skill and its $ORCH_AGENT agent"
 elif [[ $((local_agents + local_skills)) -gt 0 ]]; then
-  fail "partial local install: $local_agents/4 agents, $local_skills/2 skills — re-run install.sh"
+  fail "partial local install: $local_agents/5 agents, $local_skills/3 skills — re-run install.sh"
 elif [[ -n "$plugin_enabled" ]]; then
-  warn "no local install; running via the plugin — plugin agents drop permissionMode, so the read-only agents are only instructed not to write"
+  warn "no local install; running via the plugin — plugin agents drop permissionMode, so the read-only agents are only instructed not to write, and /run-plan's agent: line does not resolve to a plugin agent, so its orchestrator runs as general-purpose with Write"
 else
   fail "not installed here: no .claude/ copies and no enabled plan-and-execute plugin"
 fi
@@ -217,6 +232,21 @@ if [[ $local_agents -gt 0 ]]; then
     fi
   done
 
+  # The one restriction that stays on the orchestrator. An agent's own
+  # disallowedTools does not reach the subagents it spawns; a skill's does.
+  f="$TARGET/.claude/agents/$ORCH_AGENT.md"
+  if [[ -f "$f" ]]; then
+    withheld="$(frontmatter "$f" | sed -n 's/^disallowedTools:[[:space:]]*//p' | tr ',' ' ')"
+    tools_line="$(frontmatter "$f" | grep -E '^tools:' || true)"
+    if [[ " $withheld " != *" Write "* ]]; then
+      fail "$ORCH_AGENT no longer withholds Write in disallowedTools — /run-plan's orchestrator can create files itself; re-run install.sh --update"
+    elif [[ -n "$tools_line" && "$tools_line" != *Agent* ]]; then
+      fail "$ORCH_AGENT has a tools: allowlist without Agent — /run-plan's orchestrator cannot delegate; delete the tools: line"
+    else
+      pass "$ORCH_AGENT withholds Write from the orchestrator alone — its workers keep it"
+    fi
+  fi
+
   for a in $ALL_AGENTS; do
     f="$TARGET/.claude/agents/$a.md"
     [[ -f "$f" ]] || continue
@@ -248,7 +278,7 @@ elif [[ -n "$bg_off" ]]; then
 elif [[ "${CLAUDE_CODE_FORK_SUBAGENT:-}" == "0" ]]; then
   warn "CLAUDE_CODE_FORK_SUBAGENT=0 — fork mode off, so Claude may foreground a delegation it needs; not a guarantee — set CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 instead (templates/settings.snippet.json)"
 else
-  fail "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS is not set — every delegation is backgrounded, the skill's model/effort pin drops at the first completion notification (templates/settings.snippet.json)"
+  fail "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS is not set — every delegation is backgrounded: /execute-plan's model/effort pin drops at the first completion notification, and a /run-plan orchestrator ends its run at its first delegation (templates/settings.snippet.json)"
 fi
 if [[ -n "${CLAUDE_CODE_EFFORT_LEVEL:-}" ]]; then
   warn "CLAUDE_CODE_EFFORT_LEVEL=$CLAUDE_CODE_EFFORT_LEVEL is set — it overrides /effort, settings and skill/agent frontmatter effort alike"
@@ -269,14 +299,17 @@ if [[ $local_skills -gt 0 ]]; then
     fi
   done
   if [[ $skills_ok -eq 1 ]]; then
-    pass "both skills carry their model pin and stay unloaded until invoked"
+    pass "the $local_skills installed skills carry their model pin and stay unloaded until invoked"
   fi
 
   # A skill's disallowed-tools reaches every subagent spawned while the skill
   # is active, and a foreground run is one long turn. Installs before 0.3.2
   # withheld Write from the orchestrator this way — and so from every worker.
-  f="$TARGET/.claude/skills/execute-plan/SKILL.md"
-  if [[ -f "$f" ]]; then
+  # On a forked skill it is worse: the fork keeps the tool and the workers
+  # lose it.
+  for s in execute-plan "$FORK_SKILL"; do
+    f="$TARGET/.claude/skills/$s/SKILL.md"
+    [[ -f "$f" ]] || continue
     disallowed="$(frontmatter "$f" | sed -n 's/^disallowed-tools:[[:space:]]*//p' | sed 's/([^)]*)//g' | tr ',' ' ')"
     denied=""
     for t in $disallowed; do
@@ -285,9 +318,36 @@ if [[ $local_skills -gt 0 ]]; then
       esac
     done
     if [[ -n "$denied" ]]; then
-      fail "skill execute-plan disallows$denied — a skill's disallowed-tools reaches every worker it delegates to, so the implementers lose it too; re-run install.sh --update"
+      fail "skill $s disallows$denied — a skill's disallowed-tools reaches every worker it delegates to, so the implementers lose it too; re-run install.sh --update"
     else
-      pass "skill execute-plan withholds no tool its workers need"
+      pass "skill $s withholds no tool its workers need"
+    fi
+  done
+
+  # /run-plan is a fork onto the orchestrator agent, and its procedure is
+  # execute-plan's file, read from the directory beside it.
+  f="$TARGET/.claude/skills/$FORK_SKILL/SKILL.md"
+  if [[ -f "$f" ]]; then
+    fork_ok=1
+    if ! frontmatter "$f" | grep -Eq '^context:[[:space:]]*fork[[:space:]]*$'; then
+      fail "skill $FORK_SKILL lacks context: fork — it would run in the planning session's own context"
+      fork_ok=0
+    fi
+    agent="$(frontmatter "$f" | sed -n 's/^agent:[[:space:]]*//p' | tr -d '[:space:]')"
+    if [[ "$agent" != "$ORCH_AGENT" ]]; then
+      fail "skill $FORK_SKILL names agent: ${agent:-<none>} — it must be $ORCH_AGENT, the agent file that withholds Write"
+      fork_ok=0
+    fi
+    proc="$TARGET/.claude/skills/execute-plan/SKILL.md"
+    if [[ ! -f "$proc" ]]; then
+      fail "skill $FORK_SKILL is installed without execute-plan beside it — that file is its procedure"
+      fork_ok=0
+    elif ! grep -Eq '^## In this session[[:space:]]*$' "$proc"; then
+      fail "skill execute-plan lacks the '## In this session' heading $FORK_SKILL tells its orchestrator to skip — the two are from different versions; re-run install.sh --update"
+      fork_ok=0
+    fi
+    if [[ $fork_ok -eq 1 ]]; then
+      pass "skill $FORK_SKILL forks onto $ORCH_AGENT and finds its procedure in execute-plan"
     fi
   fi
 fi
@@ -315,7 +375,7 @@ fi
 # the import as if it were written there. One level of imports is followed.
 routing_in=""
 if [[ -f "$TARGET/CLAUDE.md" ]]; then
-  if grep -q '/execute-plan' "$TARGET/CLAUDE.md"; then
+  if grep -Eq '/(execute|run)-plan' "$TARGET/CLAUDE.md"; then
     routing_in="CLAUDE.md"
   else
     while IFS= read -r import; do
@@ -325,7 +385,7 @@ if [[ -f "$TARGET/CLAUDE.md" ]]; then
       elif [[ "$import" != /* ]]; then
         import="$TARGET/$import"
       fi
-      if [[ -f "$import" ]] && grep -q '/execute-plan' "$import"; then
+      if [[ -f "$import" ]] && grep -Eq '/(execute|run)-plan' "$import"; then
         routing_in="${import#"$TARGET"/}, which CLAUDE.md imports"
         break
       fi
@@ -420,7 +480,8 @@ if [[ -n "$plugin_enabled" && -f "$INSTALLED" ]]; then
   if [[ -n "$cache" && "$cache" != "__ERR__" && -d "$cache" ]]; then
     stale=0
     for rel in skills/make-plan/SKILL.md skills/execute-plan/SKILL.md \
-               agents/planning-researcher.md agents/plan-reviewer.md; do
+               skills/run-plan/SKILL.md agents/planning-researcher.md \
+               agents/plan-reviewer.md agents/plan-orchestrator.md; do
       if [[ -f "$cache/$rel" ]] && ! diff -q "$SRC/$rel" "$cache/$rel" >/dev/null 2>&1; then
         stale=1
       fi

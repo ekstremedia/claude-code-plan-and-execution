@@ -1,5 +1,5 @@
 title: claude-code-plan-and-execution
-description: Plan with a big model, execute with cheap ones — a two-command Claude Code workflow.
+description: Plan with a big model, execute with cheap ones — a plan-then-execute Claude Code workflow.
 
 url: https://ekstremedia.github.io
 baseurl: /claude-code-plan-and-execution
