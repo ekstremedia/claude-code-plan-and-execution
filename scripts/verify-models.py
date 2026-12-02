@@ -289,7 +289,9 @@ def report(summary):
         print("  skill invocations (command_permissions — authoritative):")
         for inv in summary["invocations"]:
             model = inv["model"] or "<none — skill declares no model:>"
-            tools = ", ".join(inv["tools"]) if inv["tools"] else "<unrestricted>"
+            # A skill's allowed-tools pre-approves; it restricts nothing. An
+            # empty list is a skill that grants nothing, not an open one.
+            tools = ", ".join(inv["tools"]) if inv["tools"] else "<none pre-approved>"
             when = (inv["ts"] or "")[11:16]
             print(f"    {when}  model={model}")
             print(f"           allowedTools={tools}")

@@ -102,7 +102,7 @@ Session 1 — planning        (plan mode OFF — it overrides the skill)
 
 Session 2 — execution (fresh: /model sonnet, /effort medium)
   /execute-plan plans/MyPlan.md
-      │  model: sonnet, effort medium, Write withheld
+      │  model: sonnet, effort medium
       ├── phase packet ──→ implementer        (sonnet, effort high)
       │                └─→ quick-implementer  (haiku, batched, refuses judgment)
       ├── reads real diff + new untracked files, shows you what changed

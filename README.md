@@ -14,8 +14,9 @@ Tested against Claude Code **2.1.220**; the transcript tooling and the doctor's
 checks re-verified on **2.1.238**. The model-pin drop described below was
 measured on **2.1.239**, **2.1.251** and **2.1.259**; the foreground switch that
 prevents it, the worker status line and `maxTurns` were measured on
-**2.1.322**. Command names and model aliases drift; the structure is the
-durable part.
+**2.1.322**; that a skill's tool restriction reaches the workers it delegates
+to, on **2.1.322** through **2.1.333**. Command names and model aliases drift;
+the structure is the durable part.
 
 ---
 
@@ -107,7 +108,9 @@ deviations, it closes with a short retro suggesting which of them belong in
 `CLAUDE.md` or a `bin/` wrapper — suggestions only; the user decides.
 
 Steering mid-run works normally — *"redo phase 3, the overlay change missed the
-trip filter"* is picked up as a follow-up delegation.
+trip filter"* is picked up as a follow-up delegation. A typed message does end
+the skill's turn, so from there the run is on the session's model and effort:
+the other reason to set them first.
 
 ### Seeing what the workers do
 
@@ -138,6 +141,15 @@ across fourteen implementer runs, that was the exception: two `Edit` calls
 against some nine hundred `Bash` calls, with the files rewritten from heredocs
 and scripts. Those show you a command, not a change — in the row and in the
 worker's own transcript alike.
+
+Eleven of those fourteen had no `Write` to call: until 0.3.2 the skill withheld
+it from the orchestrator, and a skill's `disallowed-tools` reaches every worker
+it delegates to
+([Gotchas](https://ekstremedia.github.io/claude-code-plan-and-execution/gotchas#a-skills-disallowed-tools-reaches-every-worker)).
+With it back, thirteen implementer runs on 2.1.333 made 102 `Write` calls and
+2 `Edit` calls against 1,180 `Bash` calls: new files arrive as diffs now, and
+`Edit` is still the exception. If you installed before 0.3.2, run `install.sh --update` —
+the doctor fails on the old skill.
 
 ---
 
@@ -224,7 +236,7 @@ script watches it, and reports where a pin was lost:
 === a305ab92  /home/terje/projects/huskeapp  2026-09-06T17:20
   skill invocations (command_permissions — authoritative):
     17:20  model=claude-sonnet-5
-           allowedTools=<unrestricted>
+           allowedTools=<none pre-approved>
   delegations: implementer x7, plan-reviewer x1
   task-notifications: 9 (each one starts a new turn)
   WARNING: effort medium→xhigh (model claude-sonnet-5→claude-opus-5) at 17:28

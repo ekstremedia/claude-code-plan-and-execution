@@ -119,7 +119,7 @@ closes with a one-line-each retro on the ones that carry durable repository
 knowledge — a plan assumption the codebase contradicted, a missing test
 wrapper, a convention no document states — and names where each belongs:
 `CLAUDE.md`, a `bin/` wrapper, the plan template. Suggestions only; the
-orchestrator cannot create files, and the user decides what gets recorded. The
+orchestrator creates no files, and the user decides what gets recorded. The
 deviation log preserves *what happened*; the retro is for the subset that
 should change what the **next** session reads before it starts.
 
@@ -143,23 +143,38 @@ and a pasted patch collapses the role split that makes the review independent.
 
 ## What the orchestrator is actually prevented from doing
 
-"The orchestrator writes no code" is two different guarantees, and only one of
-them is enforced.
+Nothing, by the harness. "The orchestrator writes no code" is an instruction,
+and this section exists because for a while it read as half a guarantee.
 
-`Write` is withheld through the skill's `disallowed-tools`, so it cannot create a
-file at all — no new component, no new test, no new migration appearing from the
-orchestrator tier. That part is the harness's job and it holds.
+Up to 0.3.1 the skill carried `disallowed-tools: Write, NotebookEdit`, so the
+orchestrator could not create a file with `Write`. The restriction did not stop
+at the orchestrator. A skill's `disallowed-tools` takes the tool out of the pool
+for as long as the skill is active, and every subagent spawned in that time
+inherits the smaller pool: the implementers had no `Write` either. Frontmatter
+has no way to say "the main thread only", so the fence around the orchestrator
+was a fence around the tier whose job is creating files. The measurements are in
+[Gotchas](gotchas.md#a-skills-disallowed-tools-reaches-every-worker).
 
-`Edit` it keeps, because the plan file needs editing for phase status and
-deviations, and frontmatter cannot scope a tool to one path. So "the plan file
-only" is a rule the orchestrator holds itself to. If you need that enforced
-rather than instructed, a `PreToolUse` hook on `Edit` is the instrument — with
-the caveat that hooks are dropped for plugin-packaged skills, so it protects only
-the `install.sh` path.
+It was also a weaker fence than it read as. The orchestrator kept `Bash`, which
+creates a file as readily as `Write` does, and `Edit`, because the plan file
+needs editing for phase status and deviations and frontmatter cannot scope a
+tool to one path.
 
-An allowlist would be the stronger-looking option and is the wrong one here:
-omitting `ToolSearch` makes the deferred `SendMessage` unloadable, which silently
-breaks resuming the same implementer inside a phase.
+So the skill withholds nothing, and "the plan file only" is a rule the
+orchestrator holds itself to. If you need it enforced rather than instructed, a
+`PreToolUse` hook in the skill's `hooks:` frontmatter is the instrument. It can
+refuse a call by path, which `disallowed-tools` cannot, and a hook's input
+carries an `agent_id` when the call comes from a subagent
+([hooks docs](https://code.claude.com/docs/en/hooks.md)), which is what would let
+it refuse the orchestrator and pass a worker. That is the documentation, not a
+measurement: check it in a transcript before relying on it, along with two
+things this repository has not verified — whether a plugin-packaged skill keeps
+its hooks, and how long a skill's hook stays registered after the run is over.
+
+`allowed-tools` is not the stronger option either, because in a skill it is not
+an allowlist. It pre-approves the tools it names for the turn and restricts
+nothing — see
+[Gotchas](gotchas.md#a-skills-allowed-tools-is-a-grant-not-a-fence).
 
 ## What the user sees of a worker
 
@@ -183,8 +198,13 @@ places the script — the plugin does not ship it.
 Both lean on the workers changing files with `Edit` and `Write`, which is why
 the worker agents say so. Left alone they mostly do not — measured, two `Edit`
 calls in fourteen implementer runs, the rest heredocs and scripts through
-`Bash`. A shell rewrite reaches the working tree just the same, so review is
-unaffected; what it loses is the diff a person can read as it happens.
+`Bash`. That count carries a confound: eleven of the fourteen ran while the
+skill's old `disallowed-tools` was in force, with no `Write` to call. With it
+back — thirteen implementer runs in one plan run, on 2.1.333 — they made 102
+`Write` calls, 2 `Edit` calls and 1,180 `Bash` calls. New files arrive as diffs
+now; `Edit` is still the exception. A shell rewrite reaches the working tree
+just the same, so review is unaffected; what it loses is the diff a person can
+read as it happens.
 
 ## Delegate, then commit to the delegation
 

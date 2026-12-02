@@ -13,8 +13,9 @@ The checkable ones are mechanized:
 [`scripts/doctor.sh <project>`](https://github.com/ekstremedia/claude-code-plan-and-execution/blob/main/scripts/doctor.sh)
 asserts them against a live install — the model-override variables, the dual
 distribution paths, a dropped `permissionMode`, backgrounded delegations,
-unadapted worker agents, a worker allowlist that hides MCP servers, wrapper
-refusal (`--probe`), a stale plugin snapshot. Prose is for understanding a failure; run the doctor to
+unadapted worker agents, a worker allowlist that hides MCP servers, a skill
+that withholds a tool its workers need, wrapper refusal (`--probe`), a stale
+plugin snapshot. Prose is for understanding a failure; run the doctor to
 find one.
 
 ## Do not run `/make-plan` from plan mode
@@ -109,6 +110,12 @@ session, skill pinned `opus`, ran everything after the first
 `planning-researcher` notification on Fable at `high` — including writing the
 plan.
 
+A typed message ends the turn the same way. Measured twice on 2.1.332, in
+sessions set to `high` with every delegation in the foreground: the
+orchestrator ran at the skill's `medium` until a message was typed mid-run, and
+at `high` from the next record on. Steering a run is fine; it is one more
+reason the session's own settings have to be the ones you want.
+
 Three defences, and use all of them:
 
 - **Keep the delegations in the foreground.** Set
@@ -196,6 +203,84 @@ line. Delete it, and the doctor stops warning. If you want an allowlist anyway,
 grant servers whole with `mcp__<server>__*` so tools a server adds later come
 along. A running session can keep the agent definition it loaded at startup, so
 check in a fresh session.
+
+## A skill's `disallowed-tools` reaches every worker
+
+Up to 0.3.1 `/execute-plan` carried `disallowed-tools: Write, NotebookEdit`, to
+keep the orchestrator from creating files. The
+[skills docs](https://code.claude.com/docs/en/skills.md) describe the field as
+*"Tools removed from Claude's available pool while this skill is active"* and
+say nothing about subagents. The harness does. A worker that calls the tool
+gets:
+
+```text
+No such tool available: Write. Write is disabled for this session, in subagents as well as here.
+```
+
+So the restriction meant for the orchestrator took `Write` from the
+implementers, whose job is creating files.
+
+Measured over the 18 `/execute-plan` invocations still on disk here, 2.1.322 to
+2.1.333: 37 workers were spawned while the skill's turn was alive, and not one
+completed a `Write` call in that time. Thirteen of them called it and got the
+error above, in five runs (2.1.322, 2.1.325, 2.1.331, 2.1.332, 2.1.333). Twelve
+carried on, eleven by writing the files from shell heredocs instead. The
+thirteenth stopped and reported it, which is how this was found.
+
+It stayed hidden for three weeks, for three reasons that each look like
+something else:
+
+- **A worker that is not offered `Write` does not ask for it.** The tool is
+  absent from its pool, so nothing is ever denied at a prompt, and the workers
+  were writing files from the shell anyway.
+- **0.3.0 told the workers to use it.** *"Change files with the `Edit` and
+  `Write` tools"* went into both worker agents on 2026-11-11, and the first
+  refused call is from that day. The restriction was older than the symptom.
+- **The restriction lasts exactly as long as the skill's turn.** *"In the main
+  conversation, the restriction clears when you send a message after the turn
+  that invokes the skill ends."* Foreground delegation — the fix for the model
+  pin, above — keeps that turn alive for the whole run, so the restriction
+  covered every worker in it. In the three runs where a message was typed
+  mid-run (2.1.332, 2.1.333), the next tool-pool update re-added `Write` and
+  `NotebookEdit` and the workers after it used them. An answer to a question
+  dialog did not clear it; the typed message a minute later did.
+
+Frontmatter cannot scope this. There is no "main thread only" for a skill's
+tool restriction, and a worker's own definition cannot opt back in. So since
+0.3.2 the skill withholds nothing, the orchestrator is instructed to leave the
+tree to the workers, and both worker agents are told to stop and report a
+missing `Edit` or `Write` rather than go around it — see
+[Design](design.md#what-the-orchestrator-is-actually-prevented-from-doing).
+
+`install.sh --update` replaces the skill, and the doctor fails on an installed
+`execute-plan` that still disallows a tool the workers need. The reach is not
+specific to this skill: any skill invoked in a session that then delegates
+passes its `disallowed-tools` down the same way.
+
+## A skill's `allowed-tools` is a grant, not a fence
+
+`/make-plan` declares `allowed-tools: Read, Glob, Grep, Bash, Write, Agent`,
+and earlier versions of these pages read that as the planner's whole toolbox —
+no `Skill`, no `Edit`. It is the opposite kind of list. In a skill,
+`allowed-tools` names *"Tools Claude can use without asking permission during
+the turn that invokes this skill"*, and the
+[skills docs](https://code.claude.com/docs/en/skills.md) add: *"It does not
+restrict which tools are available: every tool remains callable, and your
+permission settings still govern tools that are not listed."*
+
+Measured in the two `/make-plan` turns still on disk here (2.1.325, 2.1.332):
+under that line the planner called `ToolSearch`, `AskUserQuestion` and MCP
+tools (six calls). None of them is on the list.
+
+Two consequences. What keeps the planner to one file is its instructions, as
+with the orchestrator. And the line is a standing pre-approval: for the
+planning turn, every `Bash` command and every `Write` is approved in advance,
+with no permission prompt. Delete `Bash` and `Write` from the line if you would
+rather be asked; `templates/settings.snippet.json` pre-allows the read-only git
+commands on its own.
+
+A tool list that does restrict is an **agent's** `tools:`, which is why the two
+read-only agents keep theirs.
 
 ## Do not run both distribution paths at once
 

@@ -23,6 +23,10 @@ user can follow while you work; a file rewritten from the shell — a heredoc,
 `sed -i`, a script — shows them a command and no change. `Bash` is for running
 things: the wrappers, git, searches.
 
+If `Edit` or `Write` is unavailable, stop and report that. Someone may have
+withheld it on purpose, and writing the file from the shell instead goes around
+them without anyone seeing it.
+
 ## Checks
 
 Run the repository's own wrappers, always with an explicit target:

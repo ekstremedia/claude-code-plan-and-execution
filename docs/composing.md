@@ -51,12 +51,15 @@ same skill arrives under different prefixes depending on how it was installed,
 and because a project's own `.claude/skills/tdd/` should satisfy the reference
 just as well.
 
-**`/make-plan` cannot invoke a skill at all.** Its `allowed-tools` list is
-`Read, Glob, Grep, Bash, Write, Agent` — no `Skill`. That is deliberate: the
-planner writes one file and delegates research, and a skill it invoked would
-land in the planner's own context at planner rates. So the planner *suggests*;
-you run the suggestion. `/execute-plan` withholds only `Write` and
-`NotebookEdit`, so it is not under the same restriction.
+**`/make-plan` suggests a skill; it does not run one.** That is the skill's
+instruction, not a fence: its `allowed-tools` line pre-approves the tools it
+names and restricts nothing, so `Skill` stays callable
+([Gotchas](gotchas.md#a-skills-allowed-tools-is-a-grant-not-a-fence)). The
+reason for the instruction stands on its own. The planner writes one file and
+delegates research, and a skill it invoked would land in the planner's own
+context at planner rates. So the planner *suggests*; you run the suggestion.
+`/execute-plan` withholds no tool either; it names the skill in the phase
+packet, so the worker is the one that applies it.
 
 Whether a **subagent** can reach a skill its parent named is not something this
 repository has verified against the binary. Treat the phase packet as the

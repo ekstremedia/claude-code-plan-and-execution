@@ -271,6 +271,25 @@ if [[ $local_skills -gt 0 ]]; then
   if [[ $skills_ok -eq 1 ]]; then
     pass "both skills carry their model pin and stay unloaded until invoked"
   fi
+
+  # A skill's disallowed-tools reaches every subagent spawned while the skill
+  # is active, and a foreground run is one long turn. Installs before 0.3.2
+  # withheld Write from the orchestrator this way — and so from every worker.
+  f="$TARGET/.claude/skills/execute-plan/SKILL.md"
+  if [[ -f "$f" ]]; then
+    disallowed="$(frontmatter "$f" | sed -n 's/^disallowed-tools:[[:space:]]*//p' | sed 's/([^)]*)//g' | tr ',' ' ')"
+    denied=""
+    for t in $disallowed; do
+      case "$t" in
+        Write|Edit|NotebookEdit|Bash) denied="$denied $t" ;;
+      esac
+    done
+    if [[ -n "$denied" ]]; then
+      fail "skill execute-plan disallows$denied — a skill's disallowed-tools reaches every worker it delegates to, so the implementers lose it too; re-run install.sh --update"
+    else
+      pass "skill execute-plan withholds no tool its workers need"
+    fi
+  fi
 fi
 
 # ── 4. Settings this workflow recommends ─────────────────────────────────────

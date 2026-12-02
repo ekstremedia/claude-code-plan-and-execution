@@ -4,6 +4,8 @@
 - every agent and skill carries the frontmatter its role requires
 - the two read-only agents keep `permissionMode: plan` and a `tools:` allowlist
 - the two worker agents declare no `tools:` — an allowlist hides every MCP server
+- execute-plan disallows no tool a worker needs — a skill's `disallowed-tools`
+  reaches every subagent it spawns
 - the two read-only agents declare no `maxTurns` — a cap that fires cuts off the
   turn that writes the report (docs/design.md)
 - the plugin manifests and the settings snippet parse as JSON
@@ -22,6 +24,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 READONLY_AGENTS = {"planning-researcher", "plan-reviewer"}
 WORKER_AGENTS = {"implementer", "quick-implementer"}
+
+# What a worker changes files and runs checks with. A skill's `disallowed-tools`
+# reaches every subagent spawned while the skill is active, so the orchestrator
+# skill must not name any of these (docs/gotchas.md).
+WORKER_TOOLS = r"\b(Write|Edit|NotebookEdit|Bash)\b"
 
 problems = []
 
@@ -70,7 +77,7 @@ def check_agent(path):
 
 
 def check_skill(path):
-    """A skill must stay pinned, gated, and (for execute-plan) Write-less."""
+    """A skill must stay pinned and gated; execute-plan must not disarm its workers."""
     name = os.path.basename(os.path.dirname(path))
     fm = frontmatter(path)
     if fm is None:
@@ -81,8 +88,13 @@ def check_skill(path):
             problem(path, f"frontmatter lacks {key}:")
     if fm.get("disable-model-invocation") != "true":
         problem(path, "lacks disable-model-invocation: true — the body would load in every session")
-    if name == "execute-plan" and "Write" not in fm.get("disallowed-tools", ""):
-        problem(path, "execute-plan must keep Write in disallowed-tools")
+    denied = sorted(set(re.findall(WORKER_TOOLS, fm.get("disallowed-tools", ""))))
+    if name == "execute-plan" and denied:
+        problem(
+            path,
+            f"execute-plan disallows {', '.join(denied)} — a skill's disallowed-tools "
+            "reaches the workers it delegates to, so they lose it too",
+        )
     if name == "make-plan" and not fm.get("allowed-tools"):
         problem(path, "make-plan must declare allowed-tools")
 

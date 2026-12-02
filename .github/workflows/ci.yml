@@ -67,6 +67,10 @@ jobs:
           grep -q 'PASS  implementer inherits' <<<"$out"
           grep -q 'PASS  quick-implementer inherits' <<<"$out"
 
+          # The orchestrator skill withholds no tool: a skill's
+          # disallowed-tools reaches the workers it delegates to.
+          grep -q 'PASS  skill execute-plan withholds no tool' <<<"$out"
+
           # The snippet's status line points at the script install placed, and
           # the script answers a tick with no workers by printing nothing.
           grep -q 'PASS  subagentStatusLine' <<<"$out"
@@ -89,6 +93,17 @@ jobs:
           fi
           out="$(CLAUDE_CODE_SUBAGENT_MODEL=sonnet scripts/doctor.sh "$proj")"
           grep -q 'WARN  CLAUDE_CODE_SUBAGENT_MODEL is set' <<<"$out"
+
+          # An install from before 0.3.2 withheld Write through the skill,
+          # which withheld it from every worker. Doctor fails on that copy,
+          # and --update replaces it.
+          sed -i 's/^effort: medium$/&\ndisallowed-tools: Write, NotebookEdit/' \
+            "$proj/.claude/skills/execute-plan/SKILL.md"
+          out="$(scripts/doctor.sh "$proj" || true)"
+          grep -q 'FAIL  skill execute-plan disallows Write NotebookEdit' <<<"$out"
+          ./install.sh "$proj" --update >/dev/null
+          out="$(scripts/doctor.sh "$proj")"
+          grep -q 'PASS  skill execute-plan withholds no tool' <<<"$out"
 
           # Uninstall removes only what install placed: a user file dropped
           # into the templates directory survives, ours go.

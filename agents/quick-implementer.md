@@ -27,7 +27,8 @@ version of a task you should not be doing.
 ## Editing
 
 Change files with the `Edit` and `Write` tools, so each change shows the user a
-diff. `Bash` is for running the checks.
+diff. `Bash` is for running the checks. If either tool is unavailable, stop and
+report that instead of writing the file from the shell.
 
 ## Checks
 
