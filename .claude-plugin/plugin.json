@@ -1,7 +1,7 @@
 {
   "name": "plan-and-execute",
   "description": "Plan with a big model, execute with cheap ones: /make-plan, then /execute-plan or /run-plan, plus five model-pinned agents (researcher, orchestrator, implementer, quick-implementer, reviewer).",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "author": {
     "name": "Terje Nesthus",
     "url": "https://github.com/ekstremedia"
