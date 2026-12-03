@@ -16,7 +16,7 @@
     }
   },
 
-  "//subagentStatusLine": "Optional. Rewrites each worker's row under the prompt to show what the worker is doing: its current action, how many files it has changed, and its last test or check. Without it a row is name, description and a token count. install.sh places the script; it is standard-library Python and reads the worker's own transcript. Measured on Claude Code 2.1.322.",
+  "//subagentStatusLine": "Optional. Rewrites each worker's row under the prompt to show what the worker is doing: its current action, how many files it has changed, and its last test or check. Without it a row is name, description and a token count. install.sh places the script; it is standard-library Python and reads the worker's own transcript. Measured on Claude Code 2.1.322. Claude Code 2.1.335 says at startup that subagentStatusLine is deprecated in favor of mods and will stop working in a future release; it still drew the rows there.",
   "subagentStatusLine": {
     "type": "command",
     "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/plan-and-execute/subagent-statusline.py\""

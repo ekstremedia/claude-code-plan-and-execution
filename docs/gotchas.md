@@ -345,15 +345,107 @@ hundred seconds (*"Not sent — this terminal is active"* a minute after a
 keystroke there). The phone showed none of the three sent from a forked skill,
 and did show the one sent from the session itself two minutes before the last
 of them, in the same Remote Control session with the same answer from the
-tool. So what `/run-plan` can do is on the terminal side: it says where the run
-stands in a line before each delegation, which is the line the terminal keeps
-on screen; opens each delegation's description with the phase position; and
-sends one notification when the run ends or stops, for the desktop.
-`/execute-plan` runs in the session and is the route to read from a phone.
+tool. So what `/run-plan` can do is on the terminal side: it writes its run log
+above each delegation, which is the message the terminal keeps on screen;
+opens each delegation's description with the phase position; and sends one
+notification when the run ends or stops, for the desktop. Since 2.1.335 a mod
+beside the skill also copies the run into the session's transcript as it goes
+([the next section](#a-forked-run-reaches-the-chat-through-a-mod-not-through-the-fork));
+whether those lines reach a phone has not been measured. `/execute-plan` runs
+in the session and is the route to read from a phone.
+
+## A forked run reaches the chat through a mod, not through the fork
+
+Measured on 2.1.335, on a three-phase plan run six times in a throwaway
+project. The section above ends with what a fork cannot put in front of you.
+This is what does.
+
+**Under the command, the terminal keeps the fork's last three items.** A text
+message counts as one item and is drawn whole: one of eighteen lines was shown
+in full. A tool call is one item too, so text followed by three tool calls has
+scrolled away. That is why the skill has the orchestrator write its run log in
+the same message as the delegation: text, then the `Agent` call, and nothing
+after it until the worker returns.
+
+**The orchestrator does not write that message reliably.** On the three-phase
+plan, at `medium`, most delegations went out with no text: five of seven
+delegating calls in the first run, with nothing in the way. Its transcript
+shows where the words went: a
+thinking block reading *"Preflight passed cleanly, so Phase 1 (slugify) is
+going to the implementer now"*, then the call. Thinking is not drawn under the
+command. A longer real run the day before, on the previous version's text, had
+a line above every delegation, so this is variance and not a rule; the skill
+now says in so many words that thinking is not shown.
+
+**Refusing the call does not fix it.** A mod can answer a `tool.call` with
+`{ deny }`, and the reason reaches the fork as the tool's error. A version of
+the run log refused a delegation that had no text above it. In one run two of
+four refusals were followed by the run log; in the next, none of six, the
+orchestrator sending the bare call again each time. Every refusal costs a
+model round and a re-sent phase packet. The run log that shipped refuses
+nothing.
+
+**A mod in the skill's folder sees the whole run.** Claude Code loads a hooks
+module from `.claude/skills/<name>/` when that folder holds a
+`.claude-plugin/plugin.json` and a `hooks/hooks.json` naming it: at session
+start, with no install step and no question asked (the debug log names it
+`run-plan@skills-dir`, tier `user`). The skill beside it stayed a project
+skill and still forked onto its `agent:`. It is read at session start only:
+the same files dropped into the folder of a session already running, a run
+under way in it, were not picked up, so an install made mid-run shows nothing
+until Claude Code is restarted there. The same module named from a
+`hooks/hooks.json` at the plugin's root loaded on the `--plugin-dir` path
+(`plan-and-execute@inline`); a run was not driven through it there. The debug
+log also says the modules wait on a rollout flag
+(`tengu_plugin_hooks_modules`), so an account without it loads nothing. From
+the module:
+
+- `turn.start`, `tool.call` and `agent.report` are raised for the fork and for
+  each worker under it, with the loop's `agentId`. A worker resumed with
+  `SendMessage` raises `turn.start` again.
+- `$.session.messages({ agentId })` reads what that loop has written. Each
+  content block is a row of its own: a message's text is one row, each of its
+  tool calls another. The Messages API form (`as: "api"`) was split the same
+  way, so neither says whether a call had text in its own message.
+- `$.ui.log(text)` appends a dim line to the session's transcript while the
+  fork is still running. The lines stack above the command. A newline inside
+  one call is drawn as a replacement character, so the mod logs a line at a
+  time.
+- A `tool.call` hook on `Edit` reads `old_string` and `new_string`, which for
+  the orchestrator is the block it writes under a phase.
+
+**A message's rows arrive after its tool call is raised.** At a `tool.call`
+the transcript did not yet hold the row of that call, nor reliably the text
+above it; both were there within a tenth of a second. A hook that reads the
+rows at that moment reads the message before. So at a delegation the mod waits
+for the call's own row, up to a second, and the text above it is copied before
+the worker starts.
+
+**What the mod copies.** A line when a worker starts and one when it reports,
+with the first line of the report; the first line of each message a worker
+writes; each message the orchestrator writes, less a run-log line already
+shown; and the lines an `Edit` adds to the plan file. The first, second and
+last do not depend on what the orchestrator chooses to say. The API is early
+access (the declaration file says it *"may change between releases without
+notice"*), so the skill's text does not depend on the mod: without it the run
+is what it was before, the newest message under the command and the report at
+the end. The doctor passes on an install that has the mod beside the skill and
+warns on one that lacks it.
+
+**`subagentStatusLine` is on its way out.** 2.1.335 says at startup that it is
+*"deprecated in favor of mods and will stop working in a future release"*. It
+still ran the script and drew the rows there, and a row's content may hold
+several lines. The worker rows in this repo still use it.
+
+**Driving these measurements.** `env -i` for the probe session needs `USER`
+and `LOGNAME` beside `HOME`, `PATH` and `TERM`: without them the session
+started as *"API Usage Billing"* and answered *"Not logged in"*. And the
+folder-trust prompt of a project that pre-approves permissions opens on *"No,
+exit"*.
 
 ## A probe project under Claude Code's temp directory loads no `CLAUDE.md`
 
-Found while measuring the section above, on 2.1.334. A throwaway project
+Found while measuring the forked skill, on 2.1.334. A throwaway project
 created under the session scratchpad (`/private/tmp/claude-<uid>/…`) started
 with no `CLAUDE.md` in context: not in the session, not in any subagent, though
 the file sat in the project root. The same project copied under the home

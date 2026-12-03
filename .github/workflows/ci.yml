@@ -79,6 +79,24 @@ jobs:
           grep -q 'PASS  skill run-plan withholds no tool' <<<"$out"
           grep -q 'PASS  skill run-plan forks onto plan-orchestrator' <<<"$out"
 
+          # The run log is a mod in run-plan's own folder: install places it
+          # with the skill, and doctor fails when the two are out of step and
+          # warns when the mod is missing.
+          test -f "$proj/.claude/skills/run-plan/.claude-plugin/plugin.json"
+          test -f "$proj/.claude/skills/run-plan/hooks/hooks.json"
+          test -f "$proj/.claude/skills/run-plan/hooks/register.ts"
+          grep -q 'run-plan has its run log beside it' <<<"$out"
+          sed -i 's/^You are the ORCHESTRATOR of a saved implementation plan/You orchestrate a saved plan/' \
+            "$proj/.claude/skills/run-plan/SKILL.md"
+          out="$(scripts/doctor.sh "$proj" || true)"
+          grep -q 'FAIL  the run log beside run-plan does not recognise' <<<"$out"
+          rm -r "$proj/.claude/skills/run-plan/hooks"
+          out="$(scripts/doctor.sh "$proj" || true)"
+          grep -q 'WARN  skill run-plan has no run log beside it' <<<"$out"
+          ./install.sh "$proj" --update >/dev/null
+          out="$(scripts/doctor.sh "$proj")"
+          grep -q 'run-plan has its run log beside it' <<<"$out"
+
           # The snippet's status line points at the script install placed, and
           # the script answers a tick with no workers by printing nothing.
           grep -q 'PASS  subagentStatusLine' <<<"$out"
@@ -149,6 +167,7 @@ jobs:
           test ! -e "$proj/.claude/agents/plan-orchestrator.md"
           test ! -e "$proj/.claude/skills/make-plan/SKILL.md"
           test ! -e "$proj/.claude/skills/run-plan/SKILL.md"
+          test ! -e "$proj/.claude/skills/run-plan"
           test ! -e "$proj/.claude/plan-and-execute/subagent-statusline.py"
           test ! -e "$proj/.claude/plan-and-execute-templates/PLAN-TEMPLATE.md"
           test -e "$proj/.claude/plan-and-execute-templates/user-notes.md"

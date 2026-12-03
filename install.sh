@@ -11,7 +11,9 @@
 #
 # Copies:
 #   agents/*.md          -> <project>/.claude/agents/
-#   skills/*/SKILL.md    -> <project>/.claude/skills/<name>/SKILL.md
+#   skills/<name>/**     -> <project>/.claude/skills/<name>/
+#                           SKILL.md, and for run-plan the run log beside it
+#                           (.claude-plugin/plugin.json, hooks/)
 #   scripts/subagent-statusline.py
 #                        -> <project>/.claude/plan-and-execute/
 #
@@ -54,7 +56,7 @@ for arg in "$@"; do
     --skills-only) SKILLS_ONLY=1 ;;
     --uninstall)   UNINSTALL=1 ;;
     -h|--help)
-      sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+      sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
       exit 0 ;;
     -*)
       echo "unknown option: $arg" >&2; exit 2 ;;
@@ -142,14 +144,19 @@ if [[ $UNINSTALL -eq 1 ]]; then
   fi
 
   for d in "$SRC"/skills/*/; do
+    d="${d%/}"
     name="$(basename "$d")"
-    dest="$TARGET/.claude/skills/$name/SKILL.md"
-    if [[ -e "$dest" ]]; then
-      rm "$dest"
-      echo "  remove   .claude/skills/$name/SKILL.md"
-      removed=$((removed + 1))
-    fi
-    rmdir "$TARGET/.claude/skills/$name" 2>/dev/null || true
+    while IFS= read -r f; do
+      rel="${f#"$d"/}"
+      dest="$TARGET/.claude/skills/$name/$rel"
+      if [[ -e "$dest" ]]; then
+        rm "$dest"
+        echo "  remove   .claude/skills/$name/$rel"
+        removed=$((removed + 1))
+      fi
+    done < <(find "$d" -type f | sort)
+    # Only ever removes empty directories; anything else in them survives.
+    find "$TARGET/.claude/skills/$name" -depth -type d -empty -delete 2>/dev/null || true
   done
 
   for rel in $SUPPORT_FILES; do
@@ -229,9 +236,14 @@ else
   echo "  (--skills-only: agents left untouched)"
 fi
 
+# A skill is every file in its folder: SKILL.md, and for run-plan the run log
+# that Claude Code loads from the same folder.
 for d in "$SRC"/skills/*/; do
+  d="${d%/}"
   name="$(basename "$d")"
-  place "$d/SKILL.md" "$TARGET/.claude/skills/$name/SKILL.md"
+  while IFS= read -r f; do
+    place "$f" "$TARGET/.claude/skills/$name/${f#"$d"/}"
+  done < <(find "$d" -type f | sort)
 done
 
 for rel in $SUPPORT_FILES; do
@@ -258,8 +270,8 @@ fi
 if [[ $UPDATE -eq 1 ]]; then
   cat <<EOF
 
-Skills and agents are read when a session starts, so restart Claude Code in
-$TARGET before the change takes effect.
+Skills and agents are read when a session starts, and so is the run log beside
+/run-plan, so restart Claude Code in $TARGET before the change takes effect.
 
 The kept agents do not pick up upstream edits. If this repo changed something
 in them that matters — a report format, a stopping rule — merge it by hand:

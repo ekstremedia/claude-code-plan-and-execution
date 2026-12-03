@@ -29,22 +29,34 @@ orchestrator is the session itself. The rest of this file replaces it.
 
 ## Running as a subagent
 
-**While you run, the user sees your latest lines and nothing older. The one
-message they read in full is your last.** They cannot answer a question while
-you run. Five parts of the procedure change with that:
+**While you run, the terminal shows your newest message, whole, and nothing
+older.** Your thinking is not shown at all: what the user is to read, you
+write as text. Where this skill's run log is loaded, your messages and your
+edits to the plan file are also copied into the user's chat as you make them.
+The user cannot answer a question while you run. Five parts of the procedure
+change with that:
 
-- *Progress.* Open every message that delegates, an `Agent` call or a
-  `SendMessage` to a worker, with one line on where the run stands: the phase
-  and how many there are, what just happened, who works next. That line stays
-  on the user's screen for as long as the worker runs, so it is all they know
-  of the run. Say the same kind of line when you check a phase off, and
+- *Step 3, and every other delegation.* A message that delegates is two
+  things, in this order: the run log as text, then the `Agent` call or the
+  `SendMessage` to a worker. The run log is a header, one line per finished
+  phase, then one line on where the run stands: what just happened, who works
+  next. That message stays on the user's screen for as long as the worker
+  runs, and a call sent with no text leaves the screen showing tool names for
+  the length of a phase. Write the same log when you check a phase off, and
   before a wait of your own, such as a CI run you poll.
 
-  > Phase 1 of 6 · preflight clean, base matches · to implementer.
-  > Phase 3 of 6 · admin routes · to implementer. Done: phases 1 and 2.
-  > Phase 3 of 6 · implementer back, 17 files, 242 tests pass · to plan-reviewer (high risk).
-  > Phase 3 of 6 · review: 9 findings, 6 sent back · implementer fixing.
-  > Phase 3 of 6 · accepted, checked off, committed.
+  ```text
+  Run log · plans/RefreshTokens.md · phase 3 of 6
+  ✔ 1 token table · 12 tests pass · read in full by me · committed
+  ✔ 2 rotation · reviewed, 4 of 6 findings fixed · ruled: a reused token is rejected, its family stays · committed
+  ▶ 3 admin routes · implementer back, 17 files, 242 tests pass · to plan-reviewer (high risk)
+  ```
+
+  A finished phase's line holds its result, who read it, whether it was
+  committed, and any ruling made in the user's place: a ruling is the one
+  thing the user may want to stop the run for. Repeat that line unchanged in
+  every later log; the copy in the chat leaves out a line it has already
+  shown. A message between two logs holds its new information alone.
 
   Open each delegation's `description` with the same position: `Phase 3/6: …`,
   `Review 3/6: …`. The task list shows the description alone.
@@ -53,8 +65,10 @@ you run. Five parts of the procedure change with that:
   loads, send one line through it before your final report: what the user
   would act on first, under 200 characters.
 - *Showing the user what a phase changed.* Write that block into the plan file
-  under the phase as you check it off. It is the record of the run if the run
-  stops early, and the final report gives it one row and names the plan file.
+  under the phase as you check it off, with `Edit`: the run log shows the user
+  the lines an `Edit` adds to the plan file, and cannot see a change made
+  through `Bash`. It is the record of the run if the run stops early, and the
+  final report gives it one row and names the plan file.
 - *A scope question the plan does not answer.* A higher model rules on it, not
   you. `plan-reviewer` does that in the finding that raised the question. When
   a worker raised it, or the reviewer left it open, delegate the question to

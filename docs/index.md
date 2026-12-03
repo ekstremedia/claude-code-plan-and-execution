@@ -12,7 +12,8 @@ orchestrator then runs that plan: it delegates every code change to model-pinned
 workers, reviews the real changes, and routes high-risk phases through an
 expensive read-only reviewer. `/execute-plan` runs the orchestrator in a fresh
 session, where you can watch and steer each phase. `/run-plan` starts it as a
-subagent from the session that wrote the plan, in one command.
+subagent from the session that wrote the plan, in one command, and a run log
+in the chat follows it as it goes.
 
 **[Repository and install instructions →](https://github.com/ekstremedia/claude-code-plan-and-execution)**
 
@@ -104,7 +105,8 @@ Session 1 — planning        (plan mode OFF — it overrides the skill)
 
 Execution — the same orchestrator, started one of two ways
   /run-plan plans/MyPlan.md        from session 1: a forked subagent,
-      │                            pinned for the whole run, reports at the end
+      │                            pinned for the whole run; a run log in the
+      │                            chat as it goes, one report at the end
   /execute-plan plans/MyPlan.md    session 2 (fresh: /model sonnet, /effort
       │                            medium): shows each phase, can be steered
       │  model: sonnet, effort medium
@@ -151,7 +153,8 @@ doctor's checks were re-verified on **2.1.238**, against the binary and against
 live transcripts. The skill-pin drop was measured on **2.1.239**, **2.1.251**
 and **2.1.259**; the foreground switch that prevents it, the worker status
 line and `maxTurns` enforcement were measured on **2.1.322**; the forked route
-behind `/run-plan` was measured in interactive sessions on **2.1.334**. Where
+behind `/run-plan` was measured in interactive sessions on **2.1.334**, and its
+run log, a mod loaded from the skill's folder, on **2.1.335**. Where
 something could not be verified, the page says so rather than guessing.
 
 Model aliases float: `model: opus` resolves to whatever "opus" currently means,

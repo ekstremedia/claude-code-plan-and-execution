@@ -1,0 +1,10 @@
+{
+  "name": "run-plan",
+  "version": "0.5.0",
+  "description": "Copies what a /run-plan orchestrator and its workers write into the chat while the run is going.",
+  "author": {
+    "name": "Terje Nesthus",
+    "url": "https://github.com/ekstremedia"
+  },
+  "license": "MIT"
+}

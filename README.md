@@ -20,7 +20,8 @@ prevents it, the worker status line and `maxTurns` were measured on
 to, on **2.1.322** through **2.1.333**; the forked route — `/run-plan`, its
 orchestrator's pin and the restriction that stays on the orchestrator — in
 interactive sessions on **2.1.334**, a six-phase plan on a real project among
-them. Command names and model aliases drift; the structure is the durable part.
+them; the run log, a mod loaded from the skill's own folder, on **2.1.335**.
+Command names and model aliases drift; the structure is the durable part.
 
 ---
 
@@ -110,29 +111,62 @@ Sonnet at `medium`. That pin belongs to the subagent: it holds for the whole
 run, whatever the session is set to, and the planning session's model makes no
 request while the run is going.
 
-While it runs you see the orchestrator's last few lines under the command.
-Before every delegation it says where the run stands, and that line stays up
-for as long as the worker it announces is working:
+While it runs, the chat fills with the run log: a line when a worker starts
+and when it comes back, the first line of each message a worker writes in
+between, what the orchestrator writes, and the lines it adds to the plan file
+as it checks a phase off. The lines are dim, in order, and cost nothing: no
+model reads them.
 
 ```text
-Phase 3 of 6 · implementer back, 17 files, 242 tests pass · to plan-reviewer (high risk).
+⏺ run-plan: 14s · Run log · plans/RefreshTokens.md · phase 1 of 6
+⏺ run-plan:     ▶ 1 token table · preflight clean, base matches · to implementer
+⏺ run-plan: 17s · → implementer · Phase 1/6: token table
+⏺ run-plan: 2m ·   implementer: Red. Now the migration and the model.
+⏺ run-plan: 6m · ← implementer back after 6m · Phase 1/6: token table
+⏺ run-plan:     Phase 1 is done: the table and its model are in, 12 tests pass.
+⏺ run-plan: 7m · wrote to plans/RefreshTokens.md:
+⏺ run-plan:     - [x] Status
+⏺ run-plan:     Phase 1 changed: database/migrations/…_create_refresh_tokens.php (new, 31 lines)
+⏺ run-plan: 7m · → implementer · Phase 2/6: rotation
 ```
 
-The worker's row under the prompt opens with the same position
+That log comes from a small mod in the skill's own folder
+(`skills/run-plan/hooks/register.ts`). Claude Code loads it from
+`.claude/skills/run-plan/` with the skill when a session starts; there is
+nothing to install or enable, and a session already open needs a restart to
+see it. It listens to the forked run and copies what happens there into the
+session's transcript, which a forked skill otherwise leaves empty until it
+returns. It only observes, and it leans on what a run cannot skip: workers
+starting and reporting, and the plan file being edited. What the orchestrator
+says in between is copied when it says anything, and at `medium` on a small
+plan it was measured saying very little.
+
+Under the command itself the terminal keeps the orchestrator's newest message,
+whole. So the skill has the orchestrator write a run log above every
+delegation: a line per finished phase, with any ruling made in your place, and
+a line on where the run stands. That message stays up for as long as the
+worker it announces is working, and it is what you see where the mod does not
+load.
+
+Each worker's row under the prompt opens with the same position
 (`Review 3/6: …`), `ctrl+o` opens the orchestrator's full transcript, and a
 worker's permission prompt comes through labelled with the agent that asks.
-When the run ends you get one report: what the reviewer decided in your place,
-a row per phase, the final gate's results, the findings it declined.
+`Esc` stops the run, and sending the command again continues at the first
+unchecked phase: that is the way in when a line in the log is one you want to
+overrule. When the run ends you get one report: what the reviewer decided in
+your place, a row per phase, the final gate's results, the findings it
+declined.
 
-A phone connected through Remote Control shows none of those lines: a count of
-running tasks, then the report
+A phone connected through Remote Control was measured before the run log
+existed, and showed a count of running tasks, then the report
 ([Gotchas](https://ekstremedia.github.io/claude-code-plan-and-execution/gotchas#a-forked-skill-is-a-subagent-and-its-rules-are-a-subagents)).
 Nothing the orchestrator sends reaches it either: a push notification
 requested from a forked skill did not arrive on the phone, where the same
 request from the session did. When the run ends or stops the orchestrator
 sends one notification, which reaches the desktop unless you are at the
-terminal. To read a run from a phone as it goes, use `/execute-plan`: it runs
-in the session, and the session's messages are what the phone shows.
+terminal. Whether the run log's lines reach the phone has not been measured.
+To read a run from a phone as it goes, use `/execute-plan`: it runs in the
+session, and the session's messages are what the phone shows.
 
 What you give up is steering. The orchestrator cannot ask you a question, and a
 message you type is held until it has finished. A scope question the plan does
@@ -190,8 +224,9 @@ gap.
 **In the chat, per phase.** Before anything else happens the orchestrator lists
 what the phase changed — every changed file with its `git diff --stat` line,
 every new file with its line count, each check the worker ran, and its
-verdict. Under `/run-plan` that list goes into the plan file under the phase,
-and the report at the end carries one row per phase.
+verdict. Under `/run-plan` that list goes into the plan file under the phase
+and into the run log in the chat, and the report at the end carries one row per
+phase.
 
 **Under the prompt, live.** `scripts/subagent-statusline.py` rewrites each
 worker's row from the worker's own transcript, every few seconds:
@@ -201,7 +236,9 @@ implementer · Phase 2: scan reader · edit app/Ai/ScanLineParser.php · 9 files
 ```
 
 It is optional: nothing changes until a project adds the `subagentStatusLine`
-entry from `templates/settings.snippet.json`. `install.sh` places the script. The plugin path does not ship it: whether a
+entry from `templates/settings.snippet.json`. Claude Code 2.1.335 says at
+startup that `subagentStatusLine` is deprecated in favor of mods and will stop
+working in a future release; it still drew the rows there. `install.sh` places the script. The plugin path does not ship it: whether a
 plugin's own settings can point a command at a plugin file is not documented,
 and it has not been measured here.
 
@@ -247,6 +284,8 @@ voluminous, the run is long, or the phases are independent.
 | `skills/make-plan/` | Planner. Research budget, plan-file contract, handoff. | `opus` |
 | `skills/execute-plan/` | Orchestrator. Delegates, reviews, gates, integrates. | `sonnet` |
 | `skills/run-plan/` | The same orchestrator, forked into a subagent from the planning session. Its procedure is `execute-plan`'s file. | `sonnet` |
+| `skills/run-plan/hooks/` | The run log: a mod that copies what the forked run writes into the chat, as it is written. |  |
+| `hooks/hooks.json` | Names the same mod for the plugin path, where a skill's folder is not searched for one. |  |
 | `agents/plan-orchestrator.md` | The agent `/run-plan` forks onto. Withholds `Write` from the orchestrator alone. | `sonnet` |
 | `agents/planning-researcher.md` | Read-only breadth search during planning. | `sonnet` |
 | `agents/implementer.md` | Writes the code and the tests, one phase at a time. | `sonnet` |

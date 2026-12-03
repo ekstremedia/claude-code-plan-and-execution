@@ -349,6 +349,26 @@ if [[ $local_skills -gt 0 ]]; then
     if [[ $fork_ok -eq 1 ]]; then
       pass "skill $FORK_SKILL forks onto $ORCH_AGENT and finds its procedure in execute-plan"
     fi
+
+    # The run log: the mod in the skill's own folder that copies what the
+    # orchestrator and its workers write into the chat while the run is going.
+    # Claude Code loads it from there. Without it the terminal shows the
+    # orchestrator's newest message and nothing older. It recognises a run by
+    # the line the skill's text opens with, so the two must be from one version.
+    mod_dir="$TARGET/.claude/skills/$FORK_SKILL"
+    mod="$mod_dir/hooks/register.ts"
+    if [[ ! -f "$mod" || ! -f "$mod_dir/hooks/hooks.json" || ! -f "$mod_dir/.claude-plugin/plugin.json" ]]; then
+      warn "skill $FORK_SKILL has no run log beside it — while a run is going the chat gets nothing from it; install.sh --update adds .claude-plugin/ and hooks/ to the skill's folder"
+    else
+      marker="$(sed -n "s/^const MARKER = '\(.*\)'\$/\1/p" "$mod")"
+      if [[ -z "$marker" ]] || ! grep -qF "$marker" "$f"; then
+        fail "the run log beside $FORK_SKILL does not recognise this SKILL.md's run — the two are from different versions; re-run install.sh --update"
+      elif [[ -n "$CC_VERSION" ]] && version_lt "$CC_VERSION" "2.1.335"; then
+        warn "skill $FORK_SKILL has its run log beside it, but Claude Code $CC_VERSION is older than 2.1.335, where loading a mod from a skill's folder was measured — it may not load"
+      else
+        pass "skill $FORK_SKILL has its run log beside it — a run's messages are copied into the chat as they are written"
+      fi
+    fi
   fi
 fi
 
@@ -433,6 +453,9 @@ else
     warn "subagentStatusLine in $ssl_at runs $ssl_script — a variable this check cannot resolve, so the script's presence is unverified"
   elif [[ -f "$ssl_script" ]]; then
     pass "subagentStatusLine in $ssl_at runs ${ssl_script#"$TARGET"/} — each worker's row shows what it is doing"
+    if [[ -n "$CC_VERSION" ]] && ! version_lt "$CC_VERSION" "2.1.335"; then
+      info "Claude Code $CC_VERSION says subagentStatusLine is deprecated in favor of mods and will stop working in a future release; it still drew the rows on 2.1.335"
+    fi
   else
     warn "subagentStatusLine in $ssl_at runs $ssl_script, which does not exist — worker rows fall back to the default; re-run install.sh or fix the path"
   fi

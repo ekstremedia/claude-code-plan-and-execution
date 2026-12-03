@@ -8,3 +8,7 @@ docs/Gemfile.lock
 
 # Python bytecode from running the scripts.
 __pycache__/
+
+# Laid by Claude Code beside a mod it loads from this folder (--plugin-dir).
+.claude-plugin/types/
+/tsconfig.json

@@ -83,7 +83,7 @@ them is where it runs.
 | Where the orchestrator runs | The session itself | A subagent the skill forks (`context: fork`) |
 | How it gets a clean context | A fresh session, or `/clear` | The fork: it never sees the conversation |
 | What decides its model and effort | The skill's pin for one turn, then the session's settings | The subagent's own pin, for the whole run |
-| What you see while it runs | Every message, and each phase's changes as they land | Its last few lines, one of them where the run stands; `ctrl+o` for its transcript |
+| What you see while it runs | Every message, and each phase's changes as they land | The run log, copied into the chat by the skill's mod: workers starting and reporting, the lines added to the plan file, what the orchestrator writes; under the command, its newest message; `ctrl+o` for its transcript |
 | What a phone on Remote Control shows | The same messages | A count of running tasks, then the report |
 | Questions and steering | It can ask, and a typed message redirects it | Neither. The reviewer rules on a question the plan leaves open, or the run stops with the question as its report |
 | `Write` withheld from the orchestrator | No: a skill's restriction reaches the workers too | Yes, by the agent's `disallowedTools`, on a local install |
@@ -97,8 +97,8 @@ redirect with a sentence is worth the ritual.
 
 The procedure has one home. `run-plan`'s text tells its orchestrator to read
 `execute-plan`'s file and follow it, without the section about being the
-session, and with the few rules that change when nobody can be asked and little
-can be seen: a line on where the run stands before every delegation, the
+session, and with the few rules that change when nobody can be asked and the
+terminal keeps one message: the run log written above every delegation, the
 per-phase change list in the plan file, a scope question put to the reviewer,
 and a second run that continues from the first unchecked phase. Lint
 fails if that pointer or the heading it names goes missing, and the doctor fails
@@ -268,15 +268,12 @@ orchestrator, once the phase has its reader, lists what changed — each changed
 file with its `git diff --stat` line, each new file with its line count, each
 check and its result, its verdict — so the change set reaches the chat once
 per phase, from the tier that has just verified it rather than from the
-worker's own account. Under `/run-plan` the chat shows only the orchestrator's
-last few lines, so the list goes into the plan file under the phase, the report
-at the end carries a row per phase, and before each delegation the orchestrator
-says in one line where the run stands: the line the terminal keeps on screen
-while the worker runs. And `scripts/subagent-statusline.py` rewrites each
+worker's own account. And `scripts/subagent-statusline.py` rewrites each
 worker's row from the worker's transcript every few seconds: current action,
 files changed, last check. That half is optional and off until a project adds
 the `subagentStatusLine` entry to its settings, and only the `install.sh` path
-places the script — the plugin does not ship it.
+places the script — the plugin does not ship it. Claude Code 2.1.335 calls
+that setting deprecated in favor of mods; the rows were still drawn there.
 
 Both lean on the workers changing files with `Edit` and `Write`, which is why
 the worker agents say so. Left alone they mostly do not — measured, two `Edit`
@@ -288,6 +285,23 @@ back — thirteen implementer runs in one plan run, on 2.1.333 — they made 102
 now; `Edit` is still the exception. A shell rewrite reaches the working tree
 just the same, so review is unaffected; what it loses is the diff a person can
 read as it happens.
+
+Under `/run-plan` the first of those two has nowhere to land. The session's
+transcript gets nothing from a fork until it returns, and the terminal keeps
+the fork's newest message and no older one. So the change list goes into the
+plan file under the phase, the orchestrator writes a run log above every
+delegation — a line per finished phase, then where the run stands — so that
+the one message the terminal keeps is a summary of the run, and the skill
+carries a mod, `skills/run-plan/hooks/register.ts`, that Claude Code loads
+from the skill's folder. The mod hears the fork's events and appends a line
+to the session's transcript for each: a worker starting, a worker reporting,
+a message written, a line added to the plan file. It reads what the run did
+rather than what the orchestrator was told to say, because the telling was
+measured failing: at `medium`, on a plan it found easy, the orchestrator put
+its progress in its thinking and delegated with no text at all. A worker
+cannot start unseen and the plan file cannot be edited unseen, so those lines
+are there whatever the orchestrator writes. The measurements are in
+[Gotchas](gotchas.md#a-forked-run-reaches-the-chat-through-a-mod-not-through-the-fork).
 
 ## Delegate, then commit to the delegation
 

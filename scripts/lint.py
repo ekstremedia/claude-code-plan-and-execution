@@ -10,6 +10,10 @@
   section of execute-plan that exists
 - plan-orchestrator withholds `Write` through its own `disallowedTools`, the one
   place a restriction stays on the orchestrator
+- run-plan's run log (the mod beside SKILL.md) parses, names a module that
+  exists, recognises a run by a line the skill's text still opens with, and
+  carries the plugin's version; the plugin's own hooks.json names the same
+  module
 - the two read-only agents declare no `maxTurns` — a cap that fires cuts off the
   turn that writes the report (docs/design.md)
 - the plugin manifests and the settings snippet parse as JSON
@@ -154,6 +158,56 @@ def check_forked_skill(path, fm):
         problem(procedure, f"lacks the `{SESSION_SECTION}` heading run-plan tells its orchestrator to skip")
 
 
+def check_run_log(skill_dir):
+    """The mod in run-plan's folder must load and still recognise the skill's run."""
+    manifest = os.path.join(skill_dir, ".claude-plugin", "plugin.json")
+    hooks = os.path.join(skill_dir, "hooks", "hooks.json")
+    for f in (manifest, hooks):
+        check_json(f)
+    try:
+        with open(hooks, encoding="utf-8") as fh:
+            modules = json.load(fh).get("modules") or []
+        with open(manifest, encoding="utf-8") as fh:
+            version = json.load(fh).get("version")
+        with open(os.path.join(ROOT, ".claude-plugin", "plugin.json"), encoding="utf-8") as fh:
+            released = json.load(fh).get("version")
+    except (OSError, ValueError):
+        return  # check_json reports it
+    if version != released:
+        problem(manifest, f"version {version!r} differs from the plugin's {released!r} — the run log ships with the skill")
+    if len(modules) != 1:
+        problem(hooks, "modules must name exactly one hooks module")
+        return
+    module = os.path.normpath(os.path.join(os.path.dirname(hooks), modules[0]))
+    try:
+        with open(module, encoding="utf-8") as fh:
+            source = fh.read()
+    except OSError:
+        problem(hooks, f"names {modules[0]}, which does not exist")
+        return
+    skill = os.path.join(skill_dir, "SKILL.md")
+    marker = re.search(r"^const MARKER = '([^']+)'", source, re.M)
+    if not marker:
+        problem(module, "no MARKER constant — it is how the run log recognises a /run-plan fork")
+    elif marker.group(1) not in body(skill):
+        problem(module, f"MARKER {marker.group(1)!r} is not in run-plan's text — the run log would follow no run")
+    agent = re.search(r"^const ORCHESTRATOR = '([^']+)'", source, re.M)
+    if not agent or agent.group(1) != ORCHESTRATOR_AGENT:
+        problem(module, f"ORCHESTRATOR must be '{ORCHESTRATOR_AGENT}', the agent run-plan forks onto")
+    # A plugin is not searched for a mod in its skills, so the plugin's own
+    # hooks.json has to name the same module.
+    root_hooks = os.path.join(ROOT, "hooks", "hooks.json")
+    check_json(root_hooks)
+    try:
+        with open(root_hooks, encoding="utf-8") as fh:
+            named = json.load(fh).get("modules") or []
+    except (OSError, ValueError):
+        return
+    resolved = [os.path.normpath(os.path.join(os.path.dirname(root_hooks), m)) for m in named]
+    if resolved != [module]:
+        problem(root_hooks, "must name skills/run-plan/hooks/register.ts and nothing else — the plugin path loads the run log from here")
+
+
 def check_json(path):
     """A required JSON manifest must exist and parse."""
     try:
@@ -211,6 +265,7 @@ def main():
     ):
         check_json(f)
     check_settings_snippet(os.path.join(ROOT, "templates", "settings.snippet.json"))
+    check_run_log(os.path.join(ROOT, "skills", "run-plan"))
     for f in sorted(
         glob.glob(os.path.join(ROOT, "docs", "*.md"))
         + glob.glob(os.path.join(ROOT, "templates", "*.md"))
