@@ -1,7 +1,7 @@
 {
   "name": "run-plan",
-  "version": "0.6.0",
-  "description": "Copies what a /run-plan orchestrator and its workers write into the chat while the run is going.",
+  "version": "0.7.0",
+  "description": "Tells each handoff of a /run-plan run in the chat while the run is going: who got which phase, what came back, what the orchestrator decided.",
   "author": {
     "name": "Terje Nesthus",
     "url": "https://github.com/ekstremedia"
