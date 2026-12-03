@@ -24,6 +24,18 @@ Both skills carry `disable-model-invocation: true`, so the procedure is not load
 until you type the command. That is where a procedure used occasionally belongs.
 Keep `CLAUDE.md` for invariants that apply to all work in the repository.
 
+## An optional third line, for `/run-plan`
+
+A message typed while `/run-plan` is going is not read by the run. It waits
+until the run ends, and then the session answers it on its own model, doing
+the work itself with no worker and no reviewer. If the session that plans is
+on a model you do not want implementing, add:
+
+```markdown
+A request to change or finish what a saved plan covers is not yours to carry
+out: answer with the `/run-plan <plan-file> <instruction>` line to type.
+```
+
 ## What does belong in CLAUDE.md
 
 The rules an eager agent breaks first, stated once:

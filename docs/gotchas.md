@@ -351,8 +351,9 @@ opens each delegation's description with the phase position; and sends one
 notification when the run ends or stops, for the desktop. Since 2.1.335 a mod
 beside the skill also copies the run into the session's transcript as it goes
 ([the next section](#a-forked-run-reaches-the-chat-through-a-mod-not-through-the-fork));
-whether those lines reach a phone has not been measured. `/execute-plan` runs
-in the session and is the route to read from a phone.
+those lines did not reach a phone either: one connected through Remote Control
+to a run of two hours showed an empty page. `/execute-plan` runs in the
+session and is the route to read from a phone.
 
 ## A forked run reaches the chat through a mod, not through the fork
 
@@ -372,10 +373,10 @@ plan, at `medium`, most delegations went out with no text: five of seven
 delegating calls in the first run, with nothing in the way. Its transcript
 shows where the words went: a
 thinking block reading *"Preflight passed cleanly, so Phase 1 (slugify) is
-going to the implementer now"*, then the call. Thinking is not drawn under the
-command. A longer real run the day before, on the previous version's text, had
-a line above every delegation, so this is variance and not a rule; the skill
-now says in so many words that thinking is not shown.
+going to the implementer now"*, then the call. Of thinking the terminal draws
+one summarising line under the command, which the next message replaces. A
+longer real run the day before, on the previous version's text, had a line
+above every delegation, so this is variance and not a rule.
 
 **Refusing the call does not fix it.** A mod can answer a `tool.call` with
 `{ deny }`, and the reason reaches the fork as the tool's error. A version of
@@ -384,6 +385,51 @@ four refusals were followed by the run log; in the next, none of six, the
 orchestrator sending the bare call again each time. Every refusal costs a
 model round and a re-sent phase packet. The run log that shipped refuses
 nothing.
+
+**Asking in the skill's text does not fix it either.** 0.6.0 asked for a run
+log above every delegation and copied it into the chat. On a real plan of
+sixteen phases, 2h14m, the orchestrator sent 32 delegations and wrote that log
+above none of them; its text over the whole run was five sentences and the
+final report. The chat had the workers' lines and each report's first line,
+and none of what a person following the run wants: of seven reviews with 59
+findings and 10 rulings it showed seven opening sentences. In the same hour
+the session itself, working silently, got a reminder from the harness (*"The
+user hasn't heard from you in a while — say in a few words what you're doing,
+then continue"*) and wrote a line three seconds later. A forked skill gets no
+such reminder: none in the orchestrator's transcript, none in its 25
+workers'.
+
+So since 0.7.0 the run log tells the run from the calls themselves, and asks
+the orchestrator only for what the calls do not hold: its reading of a report,
+in a line. A `tool.call` hook can add `context` to a result, which the model
+reads after it and the user never sees; the mod adds that reminder to each
+delegation's result. The orchestrator's own `Bash` calls are told by their
+`description`: at close-out, with no worker running, they were twenty minutes
+of the run (nine issues filed, a pull request marked ready, two waits) under
+two lines of chat.
+
+Measured on 2.1.335 on a two-phase plan in a throwaway project, run three
+times headless: with the reminder in place the orchestrator wrote its reading
+above every delegation of the last two runs (*"Review 2 has two low findings.
+Declining 1 (empty input is out of scope in the plan). Sending 2 …"*), and the
+chat held each finding's heading, each ruling, both commits and the record
+under each phase. What a headless run cannot show stays unmeasured: the band
+above the prompt and the line under it as a terminal draws them.
+
+**To test the run log without a terminal**, name the skill's folder as a
+plugin: `claude -p "/run-plan plans/X.md" --plugin-dir
+.claude/skills/run-plan --output-format stream-json --verbose`. Its lines
+arrive as `system` messages of subtype `ui_log`, the status line as
+`ui_status`. Without `--plugin-dir` a `-p` run in a new folder did not load
+the mod from the skill's folder at all, and said nothing about it.
+
+**A message typed during the run is the session's, not the run's.** Fifty-five
+minutes in, a message was typed at the run's prompt, asking for a merge of
+`main` and a full test run once every phase was done. It sat in
+the queue for 1h19m. The orchestrator never read it, marked the pull request
+ready and reported green on a branch without `main`. When the fork returned,
+the session answered the message itself, on its own model, with no worker and
+no review. The run log now says so when the message is typed.
 
 **A mod in the skill's folder sees the whole run.** Claude Code loads a hooks
 module from `.claude/skills/<name>/` when that folder holds a

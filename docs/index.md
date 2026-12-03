@@ -13,7 +13,7 @@ workers, reviews the real changes, and routes high-risk phases through an
 expensive read-only reviewer. `/execute-plan` runs the orchestrator in a fresh
 session, where you can watch and steer each phase. `/run-plan` starts it as a
 subagent from the session that wrote the plan, in one command, and a run log
-in the chat follows it as it goes.
+in the chat tells each handoff as it happens.
 
 **[Repository and install instructions →](https://github.com/ekstremedia/claude-code-plan-and-execution)**
 

@@ -68,6 +68,11 @@ Batch several fully-specified mechanical nits into ONE delegation rather than
 one each. When in doubt, use `implementer`. If `quick-implementer` refuses,
 re-delegate to `implementer` — never force it.
 
+A plan may name a model for a phase's worker ("high-risk phases on Opus").
+Pass it as the call's `model`. It is the plan's decision and the largest cost
+in the run: the worker's whole context is read again at that model's price on
+every one of its turns, fix rounds included.
+
 Where the project has a test-first skill installed (`tdd` is the usual name) and
 the phase names tests, say so in the packet and let the implementer follow it.
 The packet is the only channel: the worker cannot see this conversation, so a
@@ -107,9 +112,10 @@ it. Step 6 decides who:
 - *It does not:* you read. `git diff HEAD -- <phase files>` in full — plain
   `git diff` hides anything staged — and every new untracked file directly,
   since diffs do not contain them and a new component or test can otherwise
-  pass unseen. Check that each new test asserts the behaviour the phase names
-  rather than merely that the code runs. Done when no file the phase touched is
-  unread.
+  pass unseen. Never through `head` or any other cut: a diff too long to read
+  whole is a phase for `plan-reviewer`, whatever its risk label. Check that
+  each new test asserts the behaviour the phase names rather than merely that
+  the code runs. Done when no file the phase touched is unread.
 
 Either way, ignore your own plan-file status edits, and check that the test
 summary is plausible.
@@ -136,15 +142,31 @@ reported. For corrections inside the current phase, RESUME the same implementer
 (SendMessage with its agent id) so it keeps its context. The next phase gets a
 fresh implementer. Reviewers are always fresh — never resume one.
 
+Resuming is for findings that need what the worker knows. A round of
+mechanical, exactly specified nits — a doc line, a wording, a rename — goes to
+`quick-implementer` as one batch instead: a resumed worker reads its whole
+context again at its own model's price, and the nits need none of it.
+
+A worker's report may carry an `Out of scope:` line: something it met, judged
+outside the phase, and left. Check each against the plan before moving on.
+Where the plan plainly puts it in the phase, send it back. Where the plan
+plainly leaves it out, record it for a later phase or an issue. Where the plan
+can be read both ways, it is a scope question, and the last paragraph of this
+skill says who answers it.
+
 A fix round is a change nobody has reviewed. Before you send findings back,
 stage the phase's files by name (`git add -- <phase files>`); when the
 implementer returns, `git diff` shows that round alone. Read all of it. Done
 when every finding you sent back is matched to a hunk you have read.
 
-**6. Gate high-risk phases.** After any phase marked `Risk: high` — and after
-migrations, authorization, security, public API, shared infrastructure —
-delegate the phase's changes to `plan-reviewer` (read-only, fresh context,
-foreground like every other delegation). Name the files, including new
+**6. Gate high-risk phases, and large ones.** After any phase marked
+`Risk: high` — and after migrations, authorization, security, public API,
+shared infrastructure — delegate the phase's changes to `plan-reviewer`
+(read-only, fresh context, foreground like every other delegation). The label
+was written before the code was: also gate a phase whose diff came out at more
+than ten files or about three hundred changed lines, and any phase you could
+not read whole. `git diff --stat HEAD -- <phase files>` from step 4 gives both
+numbers. Name the files, including new
 untracked ones, and what the worker did outside the tree: an issue it filed, a
 migration it ran, a check it deferred. None of that is in a diff. It reports every plausible finding with
 a severity and a confidence and filters nothing: **you are the filter.** Route
@@ -152,7 +174,8 @@ what matters back to an implementer, and record anything you consciously decline
 in the plan file, so the decision is on the record rather than lost.
 
 **7. Check the phase off** in the plan file with a one-line note of any
-deviation, then continue.
+deviation, and a line saying who read it and how much of it: `Read:
+plan-reviewer`, or `Read: me, the full diff, 6 files`. Then continue.
 
 ## Final integration gate
 

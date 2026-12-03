@@ -24,7 +24,10 @@ Report every plausible finding in these categories:
 - backward-incompatible API or schema changes
 - meaningfully missing test coverage
 - violations of the repository's stated rules (CLAUDE.md)
-- changes outside the assigned scope
+- changes outside the assigned scope, and the reverse: something the plan puts
+  in this phase that the worker left out, by its own `Out of scope:` line or
+  silently. Check the scope in every review, whether or not the delegation
+  asks: the orchestrator may already have read the plan one way.
 
 Do not omit a plausible defect because its severity or confidence is low. Tag
 each finding with a severity and a confidence instead, and let the orchestrator
@@ -62,6 +65,19 @@ the code.
 
 Do not re-run verification that already passed unless a specific finding
 requires it.
+
+## The report's shape
+
+The user is shown this report's first line, each finding's heading and each
+ruling while the run goes on, and nothing else of it. So:
+
+- The first line counts: `10 findings: 1 medium, 9 low. 2 rulings. Nothing
+  blocks the phase.` When there is nothing: `No findings.`
+- Each finding is numbered and opens with a heading that stands alone:
+  `3. **A failed broadcast returns the exception text** (medium, high
+  confidence)`. Rank them, the worst first.
+- A ruling is a line of its own under its finding, opening `Ruling:`. A
+  question for the user opens `The user's:`.
 
 Keep each finding to a few lines. This report crosses back into the
 orchestrator's context.
