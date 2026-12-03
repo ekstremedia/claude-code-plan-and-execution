@@ -135,7 +135,16 @@ diff-matching exercise.
 
 `Risk: high` is what triggers a review gate during execution. Set it for
 migrations, authorization, security, public API surface, and shared
-infrastructure — not for routine additions.
+infrastructure — not for routine additions. Size the label from what the phase
+will touch, not from its title: a phase that changes the same behaviour in
+every command of a kind is a wide change, and wide is not low. A phase you
+expect to reach past ten files is `medium` at least, and is better split.
+
+Leave the worker's model to the agents unless the user asked otherwise. A plan
+that sends its high-risk phases to an `implementer` on Opus pays for it twice:
+the reviewer that gates those phases is already Opus, and a worker's whole
+context is read again at its model's price on every turn. Where the user wants
+it, write it as a decision of theirs with the phases it covers.
 
 Write the file to `plans/<PlanName>.md`, creating `plans/` if it does not exist.
 That path is canonical and it is the only copy. Do not also write to

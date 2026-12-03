@@ -230,6 +230,16 @@ if [[ $local_agents -gt 0 ]]; then
     else
       warn "$a has a tools: allowlist with no mcp__ entries — it cannot reach any MCP server; delete the tools: line"
     fi
+    # The run log shows the user a report's first line and its flagged lines.
+    # --update keeps adapted worker files, so an older report section survives
+    # upgrades and the run log has nothing to pick out.
+    if [[ "$a" == "implementer" ]]; then
+      if grep -q 'Out of scope:' "$f"; then
+        pass "$a marks what it left out of scope — the orchestrator and the run log can see it"
+      else
+        warn "$a has the report section from before 0.7.0 — no 'Out of scope:' line, no opening sentence for the run log; merge the Report section from this repo's agents/$a.md"
+      fi
+    fi
   done
 
   # The one restriction that stays on the orchestrator. An agent's own
@@ -366,8 +376,22 @@ if [[ $local_skills -gt 0 ]]; then
       elif [[ -n "$CC_VERSION" ]] && version_lt "$CC_VERSION" "2.1.335"; then
         warn "skill $FORK_SKILL has its run log beside it, but Claude Code $CC_VERSION is older than 2.1.335, where loading a mod from a skill's folder was measured — it may not load"
       else
-        pass "skill $FORK_SKILL has its run log beside it — a run's messages are copied into the chat as they are written"
+        pass "skill $FORK_SKILL has its run log beside it — each handoff of a run is told in the chat as it happens"
       fi
+    fi
+
+    # The installed files are tracked by the project. Committed on a feature
+    # branch they travel in that branch's pull request, where a reviewer reads
+    # them as part of the feature.
+    default_branch="$(git -C "$TARGET" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
+    default_branch="${default_branch#origin/}"
+    if [[ -z "$default_branch" ]] && git -C "$TARGET" show-ref --verify --quiet refs/heads/main 2>/dev/null; then
+      default_branch="main"
+    fi
+    installed_at="$(git -C "$TARGET" log -1 --format=%H -- .claude/skills/"$FORK_SKILL" .claude/agents 2>/dev/null || true)"
+    if [[ -n "$default_branch" && -n "$installed_at" ]] \
+      && ! git -C "$TARGET" merge-base --is-ancestor "$installed_at" "$default_branch" 2>/dev/null; then
+      warn "the installed skills and agents were last committed on a branch that is not in '$default_branch' (${installed_at:0:8}) — they will be in that branch's pull request; commit an install on '$default_branch', by itself"
     fi
   fi
 fi

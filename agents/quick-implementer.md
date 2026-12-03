@@ -1,6 +1,7 @@
 ---
 name: quick-implementer
 description: Use this agent for small mechanical tasks with no design decisions — single-file edits, renames, adding translation strings, applying concrete review fix-ups, running targeted tests. Use proactively when a plan step or follow-up is trivial and exactly specified. Not for multi-file features, migrations, schema or authorization changes, or anything requiring judgment.
+disallowedTools: Agent, ListAgents, SendFeedback, ReportFindings
 model: haiku
 ---
 
@@ -37,5 +38,7 @@ Use the repository's wrappers with an explicit target — `bin/test-<lang> <path
 
 ## Report
 
-Concise, to the orchestrator: files changed, commands run with pass or fail (no
-full output), and anything you refused, with the reason.
+To the orchestrator, and the user is shown its first line: open with one
+sentence that says what is now true, or `Refused:` and why. Then, concise:
+files changed, commands run with pass or fail (no full output), and anything
+you refused, with the reason.

@@ -111,42 +111,50 @@ Sonnet at `medium`. That pin belongs to the subagent: it holds for the whole
 run, whatever the session is set to, and the planning session's model makes no
 request while the run is going.
 
-While it runs, the chat fills with the run log: a line when a worker starts
-and when it comes back, the first line of each message a worker writes in
-between, what the orchestrator writes, and the lines it adds to the plan file
-as it checks a phase off. The lines are dim, in order, and cost nothing: no
-model reads them.
+While it runs, the chat is told each handoff as it happens: who got which
+phase and the opening of the brief, how long the worker took and the first
+line of its report, each finding's heading and each ruling from a review, the
+commands the orchestrator runs itself, and the record it writes under a phase
+as it checks it off. The lines are dim, in order, and cost nothing: no model
+reads them.
 
 ```text
-⏺ run-plan: 14s · Run log · plans/RefreshTokens.md · phase 1 of 6
-⏺ run-plan:     ▶ 1 token table · preflight clean, base matches · to implementer
-⏺ run-plan: 17s · → implementer · Phase 1/6: token table
-⏺ run-plan: 2m ·   implementer: Red. Now the migration and the model.
-⏺ run-plan: 6m · ← implementer back after 6m · Phase 1/6: token table
-⏺ run-plan:     Phase 1 is done: the table and its model are in, 12 tests pass.
-⏺ run-plan: 7m · wrote to plans/RefreshTokens.md:
-⏺ run-plan:     - [x] Status
-⏺ run-plan:     Phase 1 changed: database/migrations/…_create_refresh_tokens.php (new, 31 lines)
-⏺ run-plan: 7m · → implementer · Phase 2/6: rotation
+⏺ run-plan: 14m · phase 2 of 6 · → implementer · rotation
+⏺ run-plan:     brief: Implement phase 2 of plans/RefreshTokens.md. Goal: a stolen refresh token stops working …
+⏺ run-plan: 20m · phase 2 of 6 · ← implementer back after 5m45s
+⏺ run-plan:     A used refresh token is rejected and a new one is issued; 14 tests pass.
+⏺ run-plan:     Out of scope: tokens issued before this phase have no family id.
+⏺ run-plan: 20m · phase 2 of 6 · orchestrator: The plan can be read both ways on the old tokens. Asking plan-reviewer to rule.
+⏺ run-plan: 20m · phase 2 of 6 · → plan-reviewer · rotation
+⏺ run-plan: 23m · phase 2 of 6 · ← plan-reviewer back after 3m10s
+⏺ run-plan:     6 findings: 1 medium, 5 low. 1 ruling. Nothing blocks the phase.
+⏺ run-plan:     1. A token issued before the deploy cannot be rotated (medium, high confidence)
+⏺ run-plan:     Ruling: give each old token a family of its own. The goal says no user is logged out by the deploy.
+⏺ run-plan: 31m · phase 2 of 6 · ✔ 2 rotation · 16m40s · reviewed: 6 findings, 1 ruled
+⏺ run-plan:     - [x] Status: done 2026-12-03, 17m. A reused token is rejected and its family stays.
+⏺ run-plan:     - Ruled by plan-reviewer: old tokens get a family of their own. Not taken: revoke them at deploy.
+⏺ run-plan: 32m · phase 2 of 6 · orchestrator: Commit phase 2 · 4c1d9e0
 ```
 
-That log comes from a small mod in the skill's own folder
+Two more places hold where the run stands. The line under the prompt says the
+phase, the clock, and what the working agent last said. The band above the
+prompt holds the last phases finished and the handoffs of the open one.
+
+All of it comes from a small mod in the skill's own folder
 (`skills/run-plan/hooks/register.ts`). Claude Code loads it from
 `.claude/skills/run-plan/` with the skill when a session starts; there is
 nothing to install or enable, and a session already open needs a restart to
-see it. It listens to the forked run and copies what happens there into the
-session's transcript, which a forked skill otherwise leaves empty until it
-returns. It only observes, and it leans on what a run cannot skip: workers
-starting and reporting, and the plan file being edited. What the orchestrator
-says in between is copied when it says anything, and at `medium` on a small
-plan it was measured saying very little.
+see it. It listens to the forked run, which otherwise leaves the session's
+transcript empty until it returns. It only observes, and it leans on what a
+run cannot skip: workers starting and reporting, the orchestrator's own
+commands, the plan file being edited. What only the orchestrator knows is what
+it made of a report, so the mod hands it one reminder with each report to say
+that in a line, the way the harness reminds a quiet session.
 
-Under the command itself the terminal keeps the orchestrator's newest message,
-whole. So the skill has the orchestrator write a run log above every
-delegation: a line per finished phase, with any ruling made in your place, and
-a line on where the run stands. That message stays up for as long as the
-worker it announces is working, and it is what you see where the mod does not
-load.
+**A message you type while a run is going is not read by the run.** It waits
+until the run ends, and then your session answers it, on the session's model,
+with none of the delegation above. An instruction for the run goes in the
+command, `/run-plan <plan-file> <instruction>`, or into the plan.
 
 Each worker's row under the prompt opens with the same position
 (`Review 3/6: …`), `ctrl+o` opens the orchestrator's full transcript, and a
@@ -164,7 +172,8 @@ Nothing the orchestrator sends reaches it either: a push notification
 requested from a forked skill did not arrive on the phone, where the same
 request from the session did. When the run ends or stops the orchestrator
 sends one notification, which reaches the desktop unless you are at the
-terminal. Whether the run log's lines reach the phone has not been measured.
+terminal. The run log's lines do not reach the phone either: on 2.1.335 a
+phone connected to a run two hours long showed an empty page throughout.
 To read a run from a phone as it goes, use `/execute-plan`: it runs in the
 session, and the session's messages are what the phone shows.
 

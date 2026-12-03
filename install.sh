@@ -267,6 +267,28 @@ if [[ $written -eq 0 ]]; then
   exit 0
 fi
 
+# What was just written is tracked by the project's git. Committed on a
+# feature branch, it travels in that branch's pull request, where a reviewer
+# reads it as part of the feature.
+if branch="$(git -C "$TARGET" symbolic-ref --quiet --short HEAD 2>/dev/null)"; then
+  default="$(git -C "$TARGET" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
+  default="${default#origin/}"
+  if [[ -z "$default" ]]; then
+    for candidate in main master; do
+      if git -C "$TARGET" show-ref --verify --quiet "refs/heads/$candidate"; then
+        default="$candidate"
+        break
+      fi
+    done
+  fi
+  if [[ -n "$default" && "$branch" != "$default" ]]; then
+    echo
+    echo "NOTE: $TARGET is on branch '$branch', not '$default'. The files under"
+    echo ".claude/ are tracked: committed here, they land in this branch's pull"
+    echo "request. Commit them on '$default', by themselves, unless that is what you want."
+  fi
+fi
+
 if [[ $UPDATE -eq 1 ]]; then
   cat <<EOF
 
