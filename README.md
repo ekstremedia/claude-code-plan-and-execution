@@ -1,5 +1,12 @@
 # claude-code-plan-and-execution
 
+> [!IMPORTANT]
+> **This project will no longer receive updates.** Development has moved to
+> [Ape (Agent Plan and Execute)](https://github.com/ekstremedia/ape).
+> It keeps the same Claude Code commands and adds support for Codex and Google Antigravity.
+>
+> [Get started with Ape](https://ekstremedia.github.io/ape/) · [Installation guide](https://ekstremedia.github.io/ape/guide.html#install)
+
 A plan-then-execute workflow for Claude Code: **`/make-plan`** researches and
 writes a self-contained plan file with an expensive model, and a cheap
 orchestrator executes it, delegating every code change to model-pinned worker
@@ -26,6 +33,9 @@ Command names and model aliases drift; the structure is the durable part.
 ---
 
 ## Install
+
+These instructions are for the legacy Claude Code workflow. For new installations,
+use [Ape](https://ekstremedia.github.io/ape/guide.html#install).
 
 **As a plugin** — one line, but see the caveat below:
 

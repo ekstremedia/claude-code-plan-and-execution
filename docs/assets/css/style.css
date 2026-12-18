@@ -232,7 +232,7 @@ td code, th code { white-space: nowrap; }
 
 /* ---------- blockquote ---------- */
 
-blockquote {
+blockquote, .maintenance {
   margin: 0 0 1.5em;
   padding: 0.9rem 1.15rem;
   background: color-mix(in srgb, var(--yellow) 7%, var(--mantle));
@@ -241,8 +241,9 @@ blockquote {
   color: var(--subtext1);
 }
 
-blockquote > :last-child { margin-bottom: 0; }
-blockquote strong { color: var(--yellow); }
+blockquote > :last-child, .maintenance p { margin-bottom: 0; }
+blockquote strong, .maintenance strong { color: var(--yellow); }
+.maintenance p { margin-top: 0.5rem; }
 
 /* ---------- footer ---------- */
 

@@ -1,5 +1,9 @@
 # claude-code-plan-and-execution
 
+This project will no longer receive updates. Development has moved to
+[Ape](https://github.com/ekstremedia/ape). For new installations, use the
+[Ape installation guide](https://ekstremedia.github.io/ape/guide.html#install).
+
 > A plan-then-execute Claude Code workflow: /make-plan writes a self-contained
 > plan file with an expensive model, and a cheap orchestrator executes it,
 > delegating every code change to model-pinned worker agents and gating the

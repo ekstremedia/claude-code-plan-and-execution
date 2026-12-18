@@ -1,5 +1,5 @@
 title: claude-code-plan-and-execution
-description: Plan with a big model, execute with cheap ones — a plan-then-execute Claude Code workflow.
+description: This Claude Code workflow is no longer maintained. Development has moved to Ape (Agent Plan and Execute) for Claude Code, Codex and Google Antigravity.
 
 url: https://ekstremedia.github.io
 baseurl: /claude-code-plan-and-execution

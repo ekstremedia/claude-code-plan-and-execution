@@ -1,6 +1,5 @@
 ---
 title: claude-code-plan-and-execution
-description: Plan with a big model, execute with cheap ones. Three Claude Code commands, five model-pinned agents, and a read-only reviewer gating the risky phases.
 ---
 
 # claude-code-plan-and-execution
@@ -15,7 +14,7 @@ session, where you can watch and steer each phase. `/run-plan` starts it as a
 subagent from the session that wrote the plan, in one command, and a run log
 in the chat tells each handoff as it happens.
 
-**[Repository and install instructions →](https://github.com/ekstremedia/claude-code-plan-and-execution)**
+[Legacy repository](https://github.com/ekstremedia/claude-code-plan-and-execution) · [Install Ape](https://ekstremedia.github.io/ape/guide.html#install)
 
 ---
 
